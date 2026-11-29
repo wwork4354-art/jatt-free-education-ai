@@ -1,5 +1,13 @@
 import { useEffect, useRef, useState } from "react";
-import { BookOpen, Check, ChevronDown, Globe, Search } from "lucide-react";
+import {
+  BookOpen,
+  Check,
+  ChevronDown,
+  Globe,
+  Search,
+  Wifi,
+  WifiOff,
+} from "lucide-react";
 import { Language, NavTab } from "../types/education";
 import { getUiCopy } from "../data/translations";
 import {
@@ -7,6 +15,7 @@ import {
   QUICK_LANGUAGES,
   getWorldLanguage,
 } from "../data/languages";
+import { DeveloperAvatar } from "./DeveloperAvatar";
 
 interface HeaderProps {
   language: Language;
@@ -15,6 +24,7 @@ interface HeaderProps {
   onTabChange: (tab: NavTab) => void;
   offlineCount: number;
   certCount: number;
+  isOnline: boolean;
 }
 
 export function Header({
@@ -24,6 +34,7 @@ export function Header({
   onTabChange,
   offlineCount,
   certCount,
+  isOnline,
 }: HeaderProps) {
   const copy = getUiCopy(language);
   const currentLangMeta = getWorldLanguage(language);
@@ -67,21 +78,41 @@ export function Header({
 
   return (
     <header className="no-print sticky top-0 z-30 h-14 bg-white border-b border-slate-200">
-      <div className="max-w-6xl mx-auto h-full px-3 sm:px-6 flex items-center justify-between gap-2 sm:gap-6">
-        <button
-          type="button"
-          onClick={() => onTabChange("home")}
-          className="flex items-center gap-2 text-[#0f2942] font-bold text-base sm:text-lg tracking-tight whitespace-nowrap shrink-0 min-h-[44px] focus-visible:outline-2 focus-visible:outline-emerald-600 rounded-lg"
-        >
-          <span className="w-8 h-8 rounded-lg bg-[#0f2942] text-white flex items-center justify-center shrink-0">
-            <BookOpen className="w-4 h-4" aria-hidden="true" />
+      <div className="max-w-6xl mx-auto h-full px-2.5 sm:px-6 flex items-center justify-between gap-1.5 sm:gap-4">
+        <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
+          <button
+            type="button"
+            onClick={() => onTabChange("home")}
+            className="flex items-center gap-1.5 sm:gap-2 text-[#0f2942] font-bold text-xs sm:text-base tracking-tight whitespace-nowrap min-w-0 min-h-[44px] focus-visible:outline-2 focus-visible:outline-emerald-600 rounded-lg"
+          >
+            <span className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg bg-[#0f2942] text-white flex items-center justify-center shrink-0">
+              <BookOpen className="w-4 h-4" aria-hidden="true" />
+            </span>
+            <span className="truncate max-w-[138px] sm:max-w-none">
+              {copy.brandName}
+            </span>
+          </button>
+
+          <span
+            title={isOnline ? copy.onlineStatusLabel : copy.offlineReadyLabel}
+            className={`inline-flex items-center gap-1 text-[11px] font-semibold whitespace-nowrap shrink-0 ${
+              isOnline ? "text-emerald-700" : "text-amber-700"
+            }`}
+          >
+            {isOnline ? (
+              <Wifi className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+            ) : (
+              <WifiOff className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+            )}
+            <span className="hidden md:inline">
+              {isOnline ? copy.onlineStatusLabel : copy.offlineReadyLabel}
+            </span>
           </span>
-          <span>{copy.brandName}</span>
-        </button>
+        </div>
 
         <nav
           aria-label="Primary"
-          className="hidden lg:flex items-center gap-6 text-sm font-semibold"
+          className="hidden lg:flex items-center gap-5 text-sm font-semibold"
         >
           {navItems.map((item) => {
             const isActive = activeTab === item.id;
@@ -116,7 +147,7 @@ export function Header({
         <div
           ref={dropdownRef}
           dir="ltr"
-          className="relative flex items-center gap-1.5 shrink-0"
+          className="relative flex items-center gap-1 sm:gap-1.5 shrink-0"
         >
           <div
             role="group"
@@ -134,7 +165,7 @@ export function Header({
                     setDropdownOpen(false);
                   }}
                   aria-pressed={selected}
-                  className={`px-2 sm:px-2.5 min-h-[34px] text-xs font-semibold rounded-md whitespace-nowrap shrink-0 transition-colors focus-visible:outline-2 focus-visible:outline-emerald-600 ${
+                  className={`px-1.5 sm:px-2.5 min-h-[34px] text-[11px] sm:text-xs font-semibold rounded-md whitespace-nowrap shrink-0 transition-colors focus-visible:outline-2 focus-visible:outline-emerald-600 ${
                     selected
                       ? "bg-[#0f2942] text-white"
                       : "text-slate-700 hover:text-[#0f2942]"
@@ -151,24 +182,37 @@ export function Header({
             onClick={() => setDropdownOpen((prev) => !prev)}
             aria-expanded={dropdownOpen}
             aria-label={copy.allWorldLanguagesBtn}
-            className={`inline-flex items-center gap-1 min-h-[38px] px-2.5 rounded-lg border text-xs font-semibold whitespace-nowrap shrink-0 transition-colors focus-visible:outline-2 focus-visible:outline-emerald-600 ${
+            className={`inline-flex items-center gap-1 min-h-[36px] px-1.5 sm:px-2.5 rounded-lg border text-xs font-semibold whitespace-nowrap shrink-0 transition-colors focus-visible:outline-2 focus-visible:outline-emerald-600 ${
               !isQuickLang
                 ? "bg-emerald-600 border-emerald-600 text-white"
                 : "bg-white border-slate-300 text-[#0f2942] hover:border-emerald-600"
             }`}
           >
             <Globe className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-            <span className="hidden sm:inline max-w-[92px] truncate">
+            <span className="hidden md:inline max-w-[82px] truncate">
               {!isQuickLang ? currentLangMeta.name : copy.allWorldLanguagesBtn}
             </span>
             <ChevronDown className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              const el = document.getElementById("developer-credit");
+              el?.scrollIntoView({ behavior: "smooth" });
+            }}
+            aria-label={copy.createdByDeveloper}
+            title={copy.createdByDeveloper}
+            className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-emerald-600 shrink-0"
+          >
+            <DeveloperAvatar sizeClass="w-8 h-8" px={32} />
           </button>
 
           {dropdownOpen && (
             <div
               role="dialog"
               aria-label="All World Languages"
-              className="absolute right-0 top-12 w-72 sm:w-80 rounded-2xl bg-white border border-slate-200 shadow-lg p-3 z-50 space-y-2.5"
+              className="absolute right-0 top-12 w-72 sm:w-80 rounded-2xl bg-white border border-slate-300 p-3 z-50 space-y-2.5"
             >
               <div className="relative">
                 <Search

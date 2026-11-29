@@ -1,19 +1,22 @@
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import {
   ArrowLeft,
   ArrowRight,
   Award,
   Bookmark,
   BookmarkCheck,
+  BookOpen,
   CheckCircle2,
   ExternalLink,
   EyeOff,
   MessageSquareText,
+  MonitorPlay,
   Play,
   RotateCcw,
   Volume2,
   VolumeX,
   XCircle,
+  Youtube,
 } from "lucide-react";
 import {
   CertificateRecord,
@@ -26,6 +29,11 @@ import { getUiCopy } from "../data/translations";
 import { getWorldLanguage } from "../data/languages";
 import { getLessonNotes, getQuizOptions, getText } from "../utils/localize";
 import { speakText, stopSpeaking } from "../utils/speech";
+import { getLessonBlackboardSlides } from "../utils/blackboardBuilder";
+
+const VisualBlackboard = lazy(() =>
+  import("./VisualBlackboard").then((m) => ({ default: m.VisualBlackboard }))
+);
 
 interface LessonViewProps {
   language: Language;
@@ -42,6 +50,8 @@ interface LessonViewProps {
     scorePercent: number
   ) => CertificateRecord;
   onViewCertificates: () => void;
+  onSelectLesson?: (lesson: Lesson) => void;
+  defaultStudentName?: string;
   offlineReaderMode?: boolean;
 }
 
@@ -57,6 +67,8 @@ export function LessonView({
   onQuizCompleted,
   onCreateCertificate,
   onViewCertificates,
+  onSelectLesson,
+  defaultStudentName = "",
   offlineReaderMode = false,
 }: LessonViewProps) {
   const copy = getUiCopy(language);
@@ -64,6 +76,9 @@ export function LessonView({
   const isRtl = Boolean(langMeta.isRtl);
   const BackIcon = isRtl ? ArrowRight : ArrowLeft;
 
+  const [mediaMode, setMediaMode] = useState<"blackboard" | "video">(
+    offlineReaderMode ? "blackboard" : "video"
+  );
   const [videoLoaded, setVideoLoaded] = useState(false);
   const [thumbFailed, setThumbFailed] = useState(false);
   const [readingNotes, setReadingNotes] = useState(false);
@@ -71,26 +86,38 @@ export function LessonView({
   // Quiz state
   const [answers, setAnswers] = useState<Record<string, number>>({});
   const [submitted, setSubmitted] = useState(false);
-  const [studentName, setStudentName] = useState("");
+  const [studentName, setStudentName] = useState(defaultStudentName);
   const [generatedCert, setGeneratedCert] = useState<CertificateRecord | null>(
     null
   );
 
   useEffect(() => {
+    if (defaultStudentName && !studentName) {
+      setStudentName(defaultStudentName);
+    }
+  }, [defaultStudentName, studentName]);
+
+  useEffect(() => {
+    setMediaMode(offlineReaderMode ? "blackboard" : "video");
     setVideoLoaded(false);
     setThumbFailed(false);
     setAnswers({});
     setSubmitted(false);
     setGeneratedCert(null);
+    setStudentName(defaultStudentName);
     setReadingNotes(false);
     stopSpeaking();
     return () => stopSpeaking();
-  }, [lesson.id]);
+  }, [lesson.id, offlineReaderMode, defaultStudentName]);
 
   const categoryMeta = CATEGORIES.find((c) => c.id === course.categoryId);
   const notes = getLessonNotes(lesson.notes, language);
   const lessonTitle = getText(lesson.title, language);
   const courseTitle = getText(course.title, language);
+  const blackboardSlides = getLessonBlackboardSlides(lesson, language);
+  const effectiveSpeechCode = course.generatedLanguageCode
+    ? getWorldLanguage(course.generatedLanguageCode).speechCode
+    : langMeta.speechCode;
 
   const totalQuestions = lesson.quiz.length;
   const answeredCount = Object.keys(answers).length;
@@ -128,10 +155,6 @@ export function LessonView({
       return;
     }
 
-    const speechLang = course.generatedLanguageCode
-      ? getWorldLanguage(course.generatedLanguageCode).speechCode
-      : langMeta.speechCode;
-
     const fullText = [
       lessonTitle,
       notes.overview,
@@ -139,7 +162,7 @@ export function LessonView({
       `${notes.exampleTitle}: ${notes.exampleBody}`,
     ].join(". ");
 
-    const started = speakText(fullText, speechLang, () =>
+    const started = speakText(fullText, effectiveSpeechCode, () =>
       setReadingNotes(false)
     );
     if (started) {
@@ -200,115 +223,235 @@ export function LessonView({
         </div>
       </header>
 
-      {/* Lightweight Data-Saver Video Section */}
-      {!offlineReaderMode && (lesson.youtubeId || youtubeSearchUrl) && (
+      {/* Course Syllabus Switcher when course has multiple lessons */}
+      {course.lessons.length > 1 && onSelectLesson && (
         <section
-          aria-label="Lesson Video"
-          className="rounded-2xl overflow-hidden border border-slate-200 bg-slate-900"
+          aria-label={copy.syllabusHeading}
+          className="rounded-xl bg-slate-50 border border-slate-200 p-3 space-y-2"
         >
-          {lesson.youtubeId ? (
-            !videoLoaded ? (
-              <div className="relative aspect-video w-full bg-[#0f2942] flex flex-col items-center justify-center">
-                {!thumbFailed && (
-                  <img
-                    src={`https://i.ytimg.com/vi/${lesson.youtubeId}/hqdefault.jpg`}
-                    alt={lessonTitle}
-                    loading="lazy"
-                    referrerPolicy="no-referrer"
-                    onError={() => setThumbFailed(true)}
-                    className="absolute inset-0 w-full h-full object-cover opacity-50"
-                  />
-                )}
-                {thumbFailed && fallbackCover && (
-                  <img
-                    src={fallbackCover}
-                    alt={lessonTitle}
-                    loading="lazy"
-                    referrerPolicy="no-referrer"
-                    className="absolute inset-0 w-full h-full object-cover opacity-35"
-                  />
-                )}
-                <div
-                  aria-hidden="true"
-                  className="absolute inset-0 bg-gradient-to-t from-slate-950/90 via-slate-950/55 to-slate-950/35"
-                />
-                <div className="relative z-10 px-4 text-center max-w-md space-y-3">
-                  <p className="text-xs font-semibold text-emerald-300">
-                    {copy.videoDataSaverTitle}
-                  </p>
-                  <p className="text-xs sm:text-sm text-slate-200 leading-relaxed">
-                    {copy.videoDataSaverDesc}
-                  </p>
-                  <button
-                    type="button"
-                    onClick={() => setVideoLoaded(true)}
-                    className="inline-flex items-center justify-center gap-2 min-h-[48px] px-6 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-sm transition-colors shadow-sm focus-visible:outline-2 focus-visible:outline-white"
-                  >
-                    <Play
-                      className="w-4 h-4 fill-current"
-                      aria-hidden="true"
-                    />
-                    <span>{copy.loadVideoBtn}</span>
-                  </button>
-                </div>
-              </div>
-            ) : (
-              <div>
-                <div className="aspect-video w-full bg-black">
-                  <iframe
-                    className="w-full h-full"
-                    src={`https://www.youtube-nocookie.com/embed/${lesson.youtubeId}?autoplay=1&rel=0`}
-                    title={lessonTitle}
-                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                    allowFullScreen
-                  />
-                </div>
-                <div className="bg-slate-950 px-4 py-2 flex items-center justify-between gap-2">
-                  <span className="text-xs text-slate-300 truncate">
-                    {lessonTitle}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setVideoLoaded(false)}
-                    className="inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1 rounded-lg text-xs font-semibold text-slate-200 hover:bg-slate-800 whitespace-nowrap shrink-0"
-                  >
-                    <EyeOff className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span>{copy.hideVideoBtn}</span>
-                  </button>
-                </div>
-              </div>
-            )
-          ) : (
-            youtubeSearchUrl && (
-              <div className="relative py-8 px-5 bg-[#0f2942] text-center space-y-3">
-                <p className="text-xs font-semibold text-emerald-300">
-                  {copy.videoDataSaverTitle} · {lesson.youtubeSearchQuery}
-                </p>
-                <p className="text-xs sm:text-sm text-slate-200 max-w-md mx-auto leading-relaxed">
-                  {copy.videoSearchDesc}
-                </p>
-                <a
-                  href={youtubeSearchUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center justify-center gap-2 min-h-[48px] px-6 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-sm transition-colors"
+          <div className="flex items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#0f2942]">
+              <BookOpen className="w-3.5 h-3.5 text-emerald-700" aria-hidden="true" />
+              <span>{copy.syllabusHeading}</span>
+            </span>
+            <span className="text-xs text-slate-500 tabular-nums">
+              {course.lessons.length} {copy.lessonsCountLabel}
+            </span>
+          </div>
+          <div className="flex items-center gap-2 overflow-x-auto pb-1">
+            {course.lessons.map((item) => {
+              const isCurrent = item.id === lesson.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => {
+                    if (!isCurrent) onSelectLesson(item);
+                  }}
+                  aria-current={isCurrent ? "step" : undefined}
+                  className={`min-h-[40px] px-3 py-1.5 rounded-lg border text-start text-xs font-semibold whitespace-nowrap shrink-0 transition-colors ${
+                    isCurrent
+                      ? "bg-[#0f2942] border-[#0f2942] text-white"
+                      : "bg-white border-slate-200 text-[#0f2942] hover:border-emerald-600"
+                  }`}
                 >
-                  <Play className="w-4 h-4 fill-current" aria-hidden="true" />
-                  <span>{copy.watchOnYoutubeBtn}</span>
-                  <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
-                </a>
-              </div>
-            )
-          )}
+                  <span className="tabular-nums me-1">{item.order}.</span>
+                  <span>{getText(item.title, language)}</span>
+                </button>
+              );
+            })}
+          </div>
         </section>
       )}
 
-      {/* Save Notes Offline & Samajh Nahi Aaya? AI se Poochein */}
-      <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+      {/* Mode Switcher: Watch YouTube Video vs AI Step-by-Step Practical Board */}
+      <div
+        role="group"
+        aria-label="Lesson visual mode"
+        className="grid grid-cols-1 sm:grid-cols-2 gap-2 p-1.5 bg-slate-100 rounded-2xl border border-slate-200"
+      >
+        <button
+          type="button"
+          onClick={() => {
+            stopSpeaking();
+            setMediaMode("blackboard");
+          }}
+          className={`min-h-[44px] px-4 py-2 rounded-xl text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors ${
+            mediaMode === "blackboard"
+              ? "bg-[#0d261f] text-amber-200"
+              : "text-slate-700 hover:text-[#0f2942]"
+          }`}
+        >
+          <MonitorPlay className="w-4 h-4 shrink-0" aria-hidden="true" />
+          <span>{copy.practicalBoardOption}</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            stopSpeaking();
+            setMediaMode("video");
+          }}
+          className={`min-h-[44px] px-4 py-2 rounded-xl text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors ${
+            mediaMode === "video"
+              ? "bg-[#0f2942] text-white"
+              : "text-slate-700 hover:text-[#0f2942]"
+          }`}
+        >
+          <Youtube className="w-4 h-4 shrink-0" aria-hidden="true" />
+          <span>{copy.watchYoutubeOption}</span>
+        </button>
+      </div>
+
+      {/* Interactive Visual Stage: Blackboard OR Lightweight YouTube Player */}
+      {mediaMode === "blackboard" ? (
+        <Suspense
+          fallback={
+            <div className="rounded-2xl bg-[#0d261f] text-emerald-200 p-8 text-center text-sm">
+              {copy.generatingBoardMsg}
+            </div>
+          }
+        >
+          <VisualBlackboard
+            language={language}
+            slides={blackboardSlides}
+            topicTitle={lessonTitle}
+            speechCodeOverride={effectiveSpeechCode}
+          />
+        </Suspense>
+      ) : (
+        (lesson.youtubeId || youtubeSearchUrl) && (
+          <section
+            aria-label="Lesson Video"
+            className="rounded-2xl overflow-hidden border border-slate-200 bg-slate-900"
+          >
+            {lesson.youtubeId ? (
+              !videoLoaded ? (
+                <div className="relative aspect-video w-full bg-[#0f2942] flex flex-col items-center justify-center">
+                  {!thumbFailed && (
+                    <img
+                      src={`https://i.ytimg.com/vi/${lesson.youtubeId}/hqdefault.jpg`}
+                      alt={lessonTitle}
+                      loading="lazy"
+                      referrerPolicy="no-referrer"
+                      onError={() => setThumbFailed(true)}
+                      className="absolute inset-0 w-full h-full object-cover opacity-50"
+                    />
+                  )}
+                  {thumbFailed && fallbackCover && (
+                    <img
+                      src={fallbackCover}
+                      alt={lessonTitle}
+                      loading="lazy"
+                      referrerPolicy="no-referrer"
+                      className="absolute inset-0 w-full h-full object-cover opacity-35"
+                    />
+                  )}
+                  <div
+                    aria-hidden="true"
+                    className="absolute inset-0 bg-gradient-to-t from-slate-950/90 via-slate-950/55 to-slate-950/35"
+                  />
+                  <div className="relative z-10 px-4 text-center max-w-md space-y-3">
+                    <p className="text-xs font-semibold text-emerald-300">
+                      {copy.videoDataSaverTitle}
+                    </p>
+                    <p className="text-xs sm:text-sm text-slate-200 leading-relaxed">
+                      {copy.videoDataSaverDesc}
+                    </p>
+                    <div className="flex flex-wrap items-center justify-center gap-2.5">
+                      <button
+                        type="button"
+                        onClick={() => setVideoLoaded(true)}
+                        className="inline-flex items-center justify-center gap-2 min-h-[48px] px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-sm transition-colors"
+                      >
+                        <Play
+                          className="w-4 h-4 fill-current"
+                          aria-hidden="true"
+                        />
+                        <span>{copy.loadVideoBtn}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setMediaMode("blackboard")}
+                        className="inline-flex items-center justify-center gap-2 min-h-[48px] px-4 py-2.5 rounded-xl bg-[#0d261f] hover:bg-[#143a2f] text-amber-200 border border-emerald-500/40 font-semibold text-sm transition-colors"
+                      >
+                        <MonitorPlay className="w-4 h-4" aria-hidden="true" />
+                        <span>{copy.practicalBoardBtn}</span>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <div>
+                  <div className="aspect-video w-full bg-black">
+                    <iframe
+                      className="w-full h-full"
+                      src={`https://www.youtube-nocookie.com/embed/${lesson.youtubeId}?autoplay=1&rel=0`}
+                      title={lessonTitle}
+                      allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                      allowFullScreen
+                    />
+                  </div>
+                  <div className="bg-slate-950 px-4 py-2 flex items-center justify-between gap-2">
+                    <span className="text-xs text-slate-300 truncate">
+                      {lessonTitle}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setVideoLoaded(false)}
+                      className="inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1 rounded-lg text-xs font-semibold text-slate-200 hover:bg-slate-800 whitespace-nowrap shrink-0"
+                    >
+                      <EyeOff className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>{copy.hideVideoBtn}</span>
+                    </button>
+                  </div>
+                </div>
+              )
+            ) : (
+              youtubeSearchUrl && (
+                <div className="relative py-8 px-5 bg-[#0f2942] text-center space-y-3">
+                  <p className="text-xs font-semibold text-emerald-300">
+                    {copy.videoDataSaverTitle} · {lesson.youtubeSearchQuery}
+                  </p>
+                  <p className="text-xs sm:text-sm text-slate-200 max-w-md mx-auto leading-relaxed">
+                    {copy.videoSearchDesc}
+                  </p>
+                  <div className="flex flex-wrap items-center justify-center gap-2.5">
+                    <a
+                      href={youtubeSearchUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center justify-center gap-2 min-h-[48px] px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-sm transition-colors"
+                    >
+                      <Play
+                        className="w-4 h-4 fill-current"
+                        aria-hidden="true"
+                      />
+                      <span>{copy.watchOnYoutubeBtn}</span>
+                      <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+                    </a>
+                    <button
+                      type="button"
+                      onClick={() => setMediaMode("blackboard")}
+                      className="inline-flex items-center justify-center gap-2 min-h-[48px] px-4 py-2.5 rounded-xl bg-[#0d261f] hover:bg-[#143a2f] text-amber-200 border border-emerald-500/40 font-semibold text-sm transition-colors"
+                    >
+                      <MonitorPlay className="w-4 h-4" aria-hidden="true" />
+                      <span>{copy.practicalBoardBtn}</span>
+                    </button>
+                  </div>
+                </div>
+              )
+            )}
+          </section>
+        )
+      )}
+
+      {/* Prominent Save Full Lesson Offline + Practical / Visual + Ask AI */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
         <button
           type="button"
           onClick={onToggleSaveOffline}
-          className={`flex-1 inline-flex items-center justify-center gap-2 min-h-[48px] px-5 py-3 rounded-xl font-semibold text-sm transition-colors focus-visible:outline-2 focus-visible:outline-emerald-600 ${
+          className={`inline-flex items-center justify-center gap-2 min-h-[48px] px-4 py-3 rounded-xl font-semibold text-sm transition-colors focus-visible:outline-2 focus-visible:outline-emerald-600 ${
             isSavedOffline
               ? "bg-emerald-50 text-emerald-800 border border-emerald-300 hover:bg-emerald-100"
               : "bg-emerald-600 text-white hover:bg-emerald-700"
@@ -317,14 +460,23 @@ export function LessonView({
           {isSavedOffline ? (
             <>
               <BookmarkCheck className="w-5 h-5 shrink-0" aria-hidden="true" />
-              <span>{copy.savedOfflineBtn}</span>
+              <span className="truncate">{copy.savedOfflineBtn}</span>
             </>
           ) : (
             <>
               <Bookmark className="w-5 h-5 shrink-0" aria-hidden="true" />
-              <span>{copy.saveOfflineBtn}</span>
+              <span className="truncate">{copy.saveOfflineBtn}</span>
             </>
           )}
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setMediaMode("blackboard")}
+          className="inline-flex items-center justify-center gap-2 min-h-[48px] px-4 py-3 rounded-xl bg-[#0d261f] hover:bg-[#143a2f] text-amber-200 font-semibold text-sm transition-colors focus-visible:outline-2 focus-visible:outline-emerald-600"
+        >
+          <MonitorPlay className="w-4 h-4 shrink-0" aria-hidden="true" />
+          <span className="truncate">{copy.practicalBoardBtn}</span>
         </button>
 
         <button
@@ -335,14 +487,14 @@ export function LessonView({
               notes.overview
             )
           }
-          className="inline-flex items-center justify-center gap-2 min-h-[48px] px-5 py-3 rounded-xl bg-[#0f2942] hover:bg-slate-800 text-white font-semibold text-sm transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-emerald-600"
+          className="inline-flex items-center justify-center gap-2 min-h-[48px] px-4 py-3 rounded-xl bg-[#0f2942] hover:bg-slate-800 text-white font-semibold text-sm transition-colors focus-visible:outline-2 focus-visible:outline-emerald-600"
         >
           <MessageSquareText className="w-4 h-4 shrink-0" aria-hidden="true" />
-          <span>{copy.explainToMeBtn}</span>
+          <span className="truncate">{copy.explainToMeBtn}</span>
         </button>
       </div>
 
-      {/* Offline-friendly Easy Lesson Notes with Bol Kar Sunayein */}
+      {/* Offline-friendly Easy Lesson Notes */}
       <section
         aria-labelledby="lesson-notes-heading"
         className="rounded-2xl bg-white border border-slate-200 p-5 sm:p-6 space-y-6"

@@ -13,11 +13,21 @@ export type EducationLevel =
 
 export type NavTab = "home" | "offline" | "tutor" | "certificates";
 
+export type BlackboardVisualType = "formula" | "diagram" | "code" | "steps";
+
+export interface BlackboardSlide {
+  stepNumber: number;
+  title: string;
+  visualType: BlackboardVisualType;
+  boardLines: string[];
+  diagramNodes?: string[];
+  narration: string;
+}
+
 export interface LocalizedText {
   en: string;
   roman?: string;
   ur?: string;
-  /** Used when a course/lesson is generated dynamically in any world language */
   dynamic?: string;
 }
 
@@ -56,6 +66,12 @@ export interface Lesson {
     roman?: LessonNoteContent;
     ur?: LessonNoteContent;
     dynamic?: LessonNoteContent;
+  };
+  blackboard?: {
+    en: BlackboardSlide[];
+    roman?: BlackboardSlide[];
+    ur?: BlackboardSlide[];
+    dynamic?: BlackboardSlide[];
   };
   quiz: QuizQuestion[];
 }
@@ -106,4 +122,55 @@ export interface TutorMessage {
   role: "user" | "assistant";
   text: string;
   timestamp: string;
+}
+
+export type LanguageProficiencyLevel =
+  | "beginner"
+  | "elementary"
+  | "intermediate"
+  | "fluent";
+
+export interface LanguagePhrase {
+  id: string;
+  native: string;
+  transliteration: string;
+  meaning: string;
+  romanMeaning?: string;
+  urduMeaning?: string;
+  contextTip: string;
+}
+
+export interface LanguageSpeakingQuizItem {
+  id: string;
+  prompt: string;
+  targetPhrase: string;
+  transliteration: string;
+  options: string[];
+  correctIndex: number;
+}
+
+export interface LanguageLevelContent {
+  level: LanguageProficiencyLevel;
+  title: string;
+  goal: string;
+  phrases: LanguagePhrase[];
+  quiz: LanguageSpeakingQuizItem[];
+}
+
+export interface AlphabetItem {
+  symbol: string;
+  sound: string;
+  sample: string;
+}
+
+export interface LanguageLearningPack {
+  code: string;
+  name: string;
+  nativeName: string;
+  speechCode: string;
+  isRtl?: boolean;
+  scriptNote: string;
+  isAiGenerated?: boolean;
+  alphabetBasics?: AlphabetItem[];
+  levels: Record<LanguageProficiencyLevel, LanguageLevelContent>;
 }

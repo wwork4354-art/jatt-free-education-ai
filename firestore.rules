@@ -1,0 +1,92 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'displayName', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'photoURL', 'createdAt', 'updatedAt'])
+        && data.uid is string && data.uid == userId && isValidId(data.uid)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
+        && (!data.keys().hasAny(['photoURL']) || (data.photoURL is string && data.photoURL.size() <= 500))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCertificate(data, userId, certId) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'studentName', 'lessonId',
+          'courseTitle', 'lessonTitle', 'categoryTitle',
+          'scorePercent', 'issuedAt', 'verificationCode', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'studentName', 'lessonId',
+          'courseTitle', 'lessonTitle', 'categoryTitle',
+          'scorePercent', 'issuedAt', 'verificationCode', 'createdAt'
+        ])
+        && data.id is string && data.id == certId && isValidId(data.id)
+        && data.ownerId is string && data.ownerId == userId && isValidId(data.ownerId)
+        && data.studentName is string && data.studentName.size() >= 1 && data.studentName.size() <= 120
+        && data.lessonId is string && data.lessonId.size() >= 1 && data.lessonId.size() <= 128
+        && data.courseTitle is string && data.courseTitle.size() >= 1 && data.courseTitle.size() <= 200
+        && data.lessonTitle is string && data.lessonTitle.size() >= 1 && data.lessonTitle.size() <= 200
+        && data.categoryTitle is string && data.categoryTitle.size() >= 1 && data.categoryTitle.size() <= 120
+        && data.scorePercent is int && data.scorePercent >= 60 && data.scorePercent <= 100
+        && data.issuedAt is string && data.issuedAt.size() >= 1 && data.issuedAt.size() <= 40
+        && data.verificationCode is string && data.verificationCode.size() >= 4 && data.verificationCode.size() <= 40
+        && data.createdAt is timestamp;
+    }
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'updatedAt']);
+      allow delete: if false;
+
+      match /certificates/{certId} {
+        allow get: if isValidId(userId) && isValidId(certId) && isOwner(userId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isValidId(userId)
+          && isValidId(certId)
+          && isOwner(userId)
+          && isValidCertificate(incoming(), userId, certId)
+          && incoming().createdAt == request.time
+          && exists(/databases/$(database)/documents/users/$(userId));
+        allow update, delete: if false;
+      }
+    }
+  }
+}

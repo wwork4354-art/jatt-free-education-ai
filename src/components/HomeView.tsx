@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import {
   ArrowLeft,
   ArrowRight,
@@ -8,6 +8,8 @@ import {
   ChevronLeft,
   ChevronRight,
   Clock,
+  Cpu,
+  Download,
   GraduationCap,
   Loader2,
   Search,
@@ -29,7 +31,20 @@ import {
   getUiCopy,
 } from "../data/translations";
 import { getWorldLanguage } from "../data/languages";
+import { GirlsVocationalSkillCard } from "../data/girlsVocational";
 import { getText } from "../utils/localize";
+import { useLiteRamMode, usePWAInstall } from "../hooks/usePwaAndDevice";
+
+const LearnLanguageSection = lazy(() =>
+  import("./LearnLanguageSection").then((m) => ({
+    default: m.LearnLanguageSection,
+  }))
+);
+const GirlsVocationalSection = lazy(() =>
+  import("./GirlsVocationalSection").then((m) => ({
+    default: m.GirlsVocationalSection,
+  }))
+);
 
 interface HomeViewProps {
   language: Language;
@@ -43,6 +58,8 @@ interface HomeViewProps {
   isGeneratingCourse: boolean;
   generationError: string | null;
   onOpenLesson: (course: Course, lesson: Lesson) => void;
+  onOpenVocationalSkill: (skill: GirlsVocationalSkillCard) => Promise<void>;
+  loadingSkillId: string | null;
   onOpenTutor: () => void;
   savedLessonIds: Set<string>;
   quizScores: Record<string, number>;
@@ -88,6 +105,8 @@ export function HomeView({
   isGeneratingCourse,
   generationError,
   onOpenLesson,
+  onOpenVocationalSkill,
+  loadingSkillId,
   onOpenTutor,
   savedLessonIds,
   quizScores,
@@ -95,8 +114,11 @@ export function HomeView({
   const copy = getUiCopy(language);
   const langMeta = getWorldLanguage(language);
   const isRtl = Boolean(langMeta.isRtl);
+  const { deviceMemoryGb } = useLiteRamMode();
+  const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
 
   const [topicInput, setTopicInput] = useState("");
+  const [showIOSInstallGuide, setShowIOSInstallGuide] = useState(false);
   const [gradeFilter, setGradeFilter] = useState<
     "all" | "1-5" | "6-8" | "9-10"
   >("all");
@@ -268,9 +290,17 @@ export function HomeView({
         <>
           <section className="rounded-2xl bg-[#0f2942] text-white p-6 sm:p-8 space-y-5">
             <div className="max-w-2xl space-y-2.5">
-              <p className="text-xs sm:text-sm font-medium text-emerald-300">
-                {copy.dataSaverHint} · {langMeta.name}
-              </p>
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs sm:text-sm font-medium text-emerald-300">
+                <span>
+                  {copy.dataSaverHint} · {langMeta.name}
+                </span>
+                <span aria-hidden="true">·</span>
+                <span className="inline-flex items-center gap-1 text-amber-200">
+                  <Cpu className="w-3.5 h-3.5" aria-hidden="true" />
+                  {copy.liteBoostLabel}
+                  {deviceMemoryGb ? ` (${deviceMemoryGb}GB)` : ""}
+                </span>
+              </div>
               <h1 className="text-2xl sm:text-4xl font-bold tracking-tight text-balance leading-snug">
                 {copy.heroHeading}
               </h1>
@@ -279,7 +309,6 @@ export function HomeView({
               </p>
             </div>
 
-            {/* Universal Search Any Course, Subject, or Degree Bar */}
             <form
               onSubmit={handleSearchSubmit}
               className="rounded-2xl bg-white p-3 sm:p-4 text-slate-900 space-y-3"
@@ -328,7 +357,6 @@ export function HomeView({
                 </button>
               </div>
 
-              {/* Education Level Filter Buttons */}
               <div
                 role="group"
                 aria-label="Education level filter"
@@ -353,7 +381,6 @@ export function HomeView({
                 })}
               </div>
 
-              {/* Quick Sample Topics */}
               <div className="flex flex-wrap items-center gap-2 pt-1 text-xs">
                 <span className="font-semibold text-slate-500">
                   {copy.suggestedTopicsLabel}
@@ -389,10 +416,54 @@ export function HomeView({
               >
                 {copy.explainToMeBtn}
               </button>
+
+              {!isInstalled && isInstallable && (
+                <button
+                  type="button"
+                  onClick={() => void install()}
+                  className="inline-flex items-center gap-1.5 min-h-[44px] px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-sm transition-colors whitespace-nowrap shrink-0"
+                >
+                  <Download className="w-4 h-4" aria-hidden="true" />
+                  <span>{copy.installAppBtn}</span>
+                </button>
+              )}
+
+              {!isInstalled && !isInstallable && isIOS && (
+                <button
+                  type="button"
+                  onClick={() => setShowIOSInstallGuide(true)}
+                  className="inline-flex items-center gap-1.5 min-h-[44px] px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-sm transition-colors whitespace-nowrap shrink-0"
+                >
+                  <Download className="w-4 h-4" aria-hidden="true" />
+                  <span>{copy.installAppBtn}</span>
+                </button>
+              )}
             </div>
           </section>
 
-          {/* AI-Generated Syllabi & Custom Degrees */}
+          {showIOSInstallGuide && (
+            <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+              <div className="w-full max-w-sm rounded-2xl bg-white border border-slate-200 p-6 space-y-3 text-slate-900">
+                <h3 className="text-lg font-bold text-[#0f2942]">
+                  {copy.installAppBtn}
+                </h3>
+                <p className="text-sm text-slate-700 leading-relaxed">
+                  1. Tap the <strong>Share</strong> icon in Safari.
+                  <br />
+                  2. Tap <strong>Add to Home Screen</strong> for full offline
+                  access.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setShowIOSInstallGuide(false)}
+                  className="w-full min-h-[44px] rounded-xl bg-[#0f2942] text-white font-semibold text-sm"
+                >
+                  {copy.closePreviewBtn}
+                </button>
+              </div>
+            </div>
+          )}
+
           {filteredGenerated.length > 0 && (
             <section aria-labelledby="ai-courses-heading" className="space-y-4">
               <div className="flex items-baseline justify-between gap-4">
@@ -411,6 +482,30 @@ export function HomeView({
               </div>
             </section>
           )}
+
+          <Suspense
+            fallback={
+              <div className="rounded-2xl bg-slate-50 border border-slate-200 p-6 text-sm text-slate-500">
+                Loading language studio...
+              </div>
+            }
+          >
+            <LearnLanguageSection language={language} />
+          </Suspense>
+
+          <Suspense
+            fallback={
+              <div className="rounded-2xl bg-slate-50 border border-slate-200 p-6 text-sm text-slate-500">
+                Loading vocational skills...
+              </div>
+            }
+          >
+            <GirlsVocationalSection
+              language={language}
+              loadingSkillId={loadingSkillId}
+              onOpenSkill={onOpenVocationalSkill}
+            />
+          </Suspense>
         </>
       ) : (
         <div className="flex flex-wrap items-center justify-between gap-3 pb-2 border-b border-slate-200">
@@ -519,7 +614,7 @@ export function HomeView({
                     onClick={() => setGradeFilter(tab.id)}
                     className={`px-3 min-h-[38px] text-xs font-semibold rounded-md whitespace-nowrap shrink-0 transition-colors ${
                       gradeFilter === tab.id
-                        ? "bg-white text-[#0f2942] shadow-sm"
+                        ? "bg-white text-[#0f2942] border border-slate-200"
                         : "text-slate-600 hover:text-[#0f2942]"
                     }`}
                   >

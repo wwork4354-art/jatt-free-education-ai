@@ -7,7 +7,8 @@ export function stopSpeaking(): void {
 export function speakText(
   text: string,
   speechCode: string,
-  onEnd?: () => void
+  onEnd?: () => void,
+  rate = 0.95
 ): boolean {
   if (typeof window === "undefined" || !("speechSynthesis" in window)) {
     return false;
@@ -16,7 +17,7 @@ export function speakText(
   window.speechSynthesis.cancel();
   const utterance = new SpeechSynthesisUtterance(text);
   utterance.lang = speechCode;
-  utterance.rate = 0.95;
+  utterance.rate = rate;
   utterance.onend = () => onEnd?.();
   utterance.onerror = () => onEnd?.();
 

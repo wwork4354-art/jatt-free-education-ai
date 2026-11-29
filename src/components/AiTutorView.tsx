@@ -1,17 +1,28 @@
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import {
+  Loader2,
   Mic,
   MicOff,
+  MonitorPlay,
   RotateCcw,
   Send,
   Volume2,
   VolumeX,
   X,
 } from "lucide-react";
-import { Language, TutorMessage } from "../types/education";
+import {
+  BlackboardSlide,
+  Language,
+  TutorMessage,
+} from "../types/education";
 import { getStarterQuestions, getUiCopy } from "../data/translations";
 import { getWorldLanguage } from "../data/languages";
 import { speakText, stopSpeaking } from "../utils/speech";
+import { buildOfflineBlackboardFromText } from "../utils/blackboardBuilder";
+
+const VisualBlackboard = lazy(() =>
+  import("./VisualBlackboard").then((m) => ({ default: m.VisualBlackboard }))
+);
 
 interface SpeechRecognitionInstance {
   lang: string;
@@ -61,6 +72,12 @@ export function AiTutorView({
   const [listening, setListening] = useState(false);
   const [voiceLang, setVoiceLang] = useState<string>(langMeta.speechCode);
   const [speakingMsgId, setSpeakingMsgId] = useState<string | null>(null);
+
+  const [boardLoading, setBoardLoading] = useState(false);
+  const [activeBoard, setActiveBoard] = useState<{
+    topic: string;
+    slides: BlackboardSlide[];
+  } | null>(null);
 
   const recognitionRef = useRef<SpeechRecognitionInstance | null>(null);
   const endRef = useRef<HTMLDivElement | null>(null);
@@ -146,6 +163,62 @@ export function AiTutorView({
     }
   };
 
+  const openVisualBlackboard = async (
+    topicText: string,
+    contextText?: string
+  ) => {
+    const cleanTopic =
+      topicText.trim() ||
+      lessonContext ||
+      messages[messages.length - 1]?.text.slice(0, 80) ||
+      "Step-by-Step Study Concept";
+
+    if (boardLoading) return;
+    setErrorMsg(null);
+
+    if (typeof navigator !== "undefined" && !navigator.onLine) {
+      const offlineSlides = buildOfflineBlackboardFromText(
+        cleanTopic,
+        contextText || cleanTopic
+      );
+      setActiveBoard({ topic: cleanTopic, slides: offlineSlides });
+      return;
+    }
+
+    setBoardLoading(true);
+    try {
+      const res = await fetch("/api/generate-blackboard", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          topic: cleanTopic,
+          contextText,
+          language,
+          languageName: langMeta.name,
+          nativeLanguageName: langMeta.nativeName,
+        }),
+      });
+      const data = (await res.json()) as {
+        slides?: BlackboardSlide[];
+        error?: string;
+      };
+      if (!res.ok || !data.slides?.length) {
+        throw new Error(
+          data.error || "Could not prepare visual blackboard right now."
+        );
+      }
+      setActiveBoard({ topic: cleanTopic, slides: data.slides });
+    } catch {
+      const fallbackSlides = buildOfflineBlackboardFromText(
+        cleanTopic,
+        contextText || cleanTopic
+      );
+      setActiveBoard({ topic: cleanTopic, slides: fallbackSlides });
+    } finally {
+      setBoardLoading(false);
+    }
+  };
+
   useEffect(() => {
     if (
       autoExplainRequest &&
@@ -198,9 +271,14 @@ export function AiTutorView({
       setListening(false);
     };
 
-    recognitionRef.current = recognition;
-    setListening(true);
-    recognition.start();
+    try {
+      recognitionRef.current = recognition;
+      setListening(true);
+      recognition.start();
+    } catch {
+      setListening(false);
+      setErrorMsg(copy.tutorVoiceUnsupported);
+    }
   };
 
   const toggleReadAloud = (msg: TutorMessage) => {
@@ -222,6 +300,7 @@ export function AiTutorView({
     stopSpeaking();
     setSpeakingMsgId(null);
     setErrorMsg(null);
+    setActiveBoard(null);
     onMessagesChange([]);
   };
 
@@ -239,17 +318,65 @@ export function AiTutorView({
           </p>
         </div>
 
-        {messages.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
           <button
             type="button"
-            onClick={handleClearChat}
-            className="inline-flex items-center gap-1.5 min-h-[40px] px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-100 whitespace-nowrap shrink-0"
+            disabled={boardLoading}
+            onClick={() =>
+              void openVisualBlackboard(
+                input.trim() ||
+                  lessonContext ||
+                  messages[messages.length - 1]?.text.slice(0, 70) ||
+                  starterQuestions[0],
+                messages[messages.length - 1]?.text
+              )
+            }
+            className="inline-flex items-center gap-1.5 min-h-[40px] px-3.5 py-1.5 rounded-xl bg-[#0d261f] hover:bg-[#143a2f] text-amber-200 text-xs sm:text-sm font-semibold whitespace-nowrap shrink-0 transition-colors"
           >
-            <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>{copy.tutorClearChat}</span>
+            {boardLoading ? (
+              <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+            ) : (
+              <MonitorPlay className="w-4 h-4" aria-hidden="true" />
+            )}
+            <span>{copy.practicalBoardBtn}</span>
           </button>
-        )}
+
+          {messages.length > 0 && (
+            <button
+              type="button"
+              onClick={handleClearChat}
+              className="inline-flex items-center gap-1.5 min-h-[40px] px-3 py-1.5 rounded-xl border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-100 whitespace-nowrap shrink-0"
+            >
+              <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>{copy.tutorClearChat}</span>
+            </button>
+          )}
+        </div>
       </header>
+
+      {boardLoading && (
+        <div className="rounded-2xl bg-[#0d261f] text-emerald-200 p-5 text-sm flex items-center justify-center gap-2">
+          <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+          <span>{copy.generatingBoardMsg}</span>
+        </div>
+      )}
+
+      {activeBoard && (
+        <Suspense
+          fallback={
+            <div className="rounded-2xl bg-[#0d261f] text-emerald-200 p-6 text-center text-sm">
+              {copy.generatingBoardMsg}
+            </div>
+          }
+        >
+          <VisualBlackboard
+            language={language}
+            slides={activeBoard.slides}
+            topicTitle={activeBoard.topic}
+            onClose={() => setActiveBoard(null)}
+          />
+        </Suspense>
+      )}
 
       {lessonContext && (
         <div className="rounded-xl bg-emerald-50 border border-emerald-200 px-4 py-3 space-y-2 text-xs sm:text-sm text-emerald-950">
@@ -297,7 +424,7 @@ export function AiTutorView({
       )}
 
       {/* Conversation Area */}
-      <div className="rounded-2xl bg-slate-50 border border-slate-200 p-4 sm:p-5 min-h-[320px] max-h-[52vh] overflow-y-auto space-y-4">
+      <div className="rounded-2xl bg-slate-50 border border-slate-200 p-4 sm:p-5 min-h-[280px] max-h-[48vh] overflow-y-auto space-y-4">
         {messages.length === 0 ? (
           <div className="space-y-4 py-2">
             <p className="text-xs font-bold text-slate-500">
@@ -325,7 +452,7 @@ export function AiTutorView({
               }`}
             >
               <div
-                className={`max-w-[90%] sm:max-w-[82%] rounded-2xl px-4 py-3 text-sm sm:text-base leading-relaxed whitespace-pre-line ${
+                className={`max-w-[92%] sm:max-w-[84%] rounded-2xl px-4 py-3 text-sm sm:text-base leading-relaxed whitespace-pre-line ${
                   msg.role === "user"
                     ? "bg-[#0f2942] text-white"
                     : "bg-white border border-slate-200 text-slate-900"
@@ -333,7 +460,7 @@ export function AiTutorView({
               >
                 <p>{msg.text}</p>
                 <div
-                  className={`flex items-center justify-between gap-4 mt-2 pt-1.5 border-t text-[11px] ${
+                  className={`flex flex-wrap items-center justify-between gap-2 mt-2 pt-1.5 border-t text-[11px] ${
                     msg.role === "user"
                       ? "border-white/15 text-slate-300"
                       : "border-slate-100 text-slate-500"
@@ -341,23 +468,49 @@ export function AiTutorView({
                 >
                   <span className="tabular-nums">{msg.timestamp}</span>
                   {msg.role === "assistant" && (
-                    <button
-                      type="button"
-                      onClick={() => toggleReadAloud(msg)}
-                      className="inline-flex items-center gap-1.5 font-semibold text-emerald-700 hover:text-emerald-900 min-h-[32px] px-2 rounded-lg bg-emerald-50"
-                    >
-                      {speakingMsgId === msg.id ? (
-                        <>
-                          <VolumeX className="w-3.5 h-3.5" aria-hidden="true" />
-                          <span>{copy.tutorStopReading}</span>
-                        </>
-                      ) : (
-                        <>
-                          <Volume2 className="w-3.5 h-3.5" aria-hidden="true" />
-                          <span>{copy.tutorReadAloud}</span>
-                        </>
-                      )}
-                    </button>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => toggleReadAloud(msg)}
+                        className="inline-flex items-center gap-1 font-semibold text-emerald-700 hover:text-emerald-900 min-h-[32px] px-2 rounded-lg bg-emerald-50"
+                      >
+                        {speakingMsgId === msg.id ? (
+                          <>
+                            <VolumeX
+                              className="w-3.5 h-3.5"
+                              aria-hidden="true"
+                            />
+                            <span>{copy.tutorStopReading}</span>
+                          </>
+                        ) : (
+                          <>
+                            <Volume2
+                              className="w-3.5 h-3.5"
+                              aria-hidden="true"
+                            />
+                            <span>{copy.tutorReadAloud}</span>
+                          </>
+                        )}
+                      </button>
+
+                      <button
+                        type="button"
+                        disabled={boardLoading}
+                        onClick={() =>
+                          void openVisualBlackboard(
+                            lessonContext || msg.text.slice(0, 60),
+                            msg.text
+                          )
+                        }
+                        className="inline-flex items-center gap-1 font-semibold text-[#0d261f] hover:bg-amber-200 min-h-[32px] px-2 rounded-lg bg-amber-100"
+                      >
+                        <MonitorPlay
+                          className="w-3.5 h-3.5"
+                          aria-hidden="true"
+                        />
+                        <span>{copy.practicalBoardBtn}</span>
+                      </button>
+                    </div>
                   )}
                 </div>
               </div>
@@ -403,7 +556,7 @@ export function AiTutorView({
                 onClick={() => setVoiceLang(langMeta.speechCode)}
                 className={`px-2.5 min-h-[30px] rounded-md font-semibold transition-colors ${
                   voiceLang === langMeta.speechCode
-                    ? "bg-white text-[#0f2942] shadow-sm"
+                    ? "bg-white text-[#0f2942] border border-slate-200"
                     : "text-slate-600"
                 }`}
               >
@@ -415,7 +568,7 @@ export function AiTutorView({
                   onClick={() => setVoiceLang("ur-PK")}
                   className={`px-2.5 min-h-[30px] rounded-md font-semibold transition-colors ${
                     voiceLang === "ur-PK"
-                      ? "bg-white text-[#0f2942] shadow-sm"
+                      ? "bg-white text-[#0f2942] border border-slate-200"
                       : "text-slate-600"
                   }`}
                 >
@@ -428,7 +581,7 @@ export function AiTutorView({
                   onClick={() => setVoiceLang("en-US")}
                   className={`px-2.5 min-h-[30px] rounded-md font-semibold transition-colors ${
                     voiceLang === "en-US"
-                      ? "bg-white text-[#0f2942] shadow-sm"
+                      ? "bg-white text-[#0f2942] border border-slate-200"
                       : "text-slate-600"
                   }`}
                 >
