@@ -1,0 +1,6 @@
+{
+  "name": "TaleemPocket",
+  "description": "Lightweight mobile-first free education app for School Classes, Spoken English, Coding, and Hunarmand Skills with offline notes, AI Pocket Tutor, quizzes, and certificates.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

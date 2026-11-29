@@ -1,0 +1,234 @@
+import { useEffect, useRef, useState } from "react";
+import { BookOpen, Check, ChevronDown, Globe, Search } from "lucide-react";
+import { Language, NavTab } from "../types/education";
+import { getUiCopy } from "../data/translations";
+import {
+  ALL_WORLD_LANGUAGES,
+  QUICK_LANGUAGES,
+  getWorldLanguage,
+} from "../data/languages";
+
+interface HeaderProps {
+  language: Language;
+  onLanguageChange: (lang: Language) => void;
+  activeTab: NavTab;
+  onTabChange: (tab: NavTab) => void;
+  offlineCount: number;
+  certCount: number;
+}
+
+export function Header({
+  language,
+  onLanguageChange,
+  activeTab,
+  onTabChange,
+  offlineCount,
+  certCount,
+}: HeaderProps) {
+  const copy = getUiCopy(language);
+  const currentLangMeta = getWorldLanguage(language);
+  const isQuickLang = QUICK_LANGUAGES.some((q) => q.code === language);
+
+  const [dropdownOpen, setDropdownOpen] = useState(false);
+  const [langQuery, setLangQuery] = useState("");
+  const dropdownRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const handleOutsideClick = (e: MouseEvent) => {
+      if (
+        dropdownRef.current &&
+        !dropdownRef.current.contains(e.target as Node)
+      ) {
+        setDropdownOpen(false);
+      }
+    };
+    if (dropdownOpen) {
+      document.addEventListener("mousedown", handleOutsideClick);
+    }
+    return () => document.removeEventListener("mousedown", handleOutsideClick);
+  }, [dropdownOpen]);
+
+  const filteredLanguages = ALL_WORLD_LANGUAGES.filter((lang) => {
+    const q = langQuery.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      lang.name.toLowerCase().includes(q) ||
+      lang.nativeName.toLowerCase().includes(q) ||
+      lang.code.toLowerCase().includes(q)
+    );
+  });
+
+  const navItems: Array<{ id: NavTab; label: string; count?: number }> = [
+    { id: "home", label: copy.navHome },
+    { id: "offline", label: copy.navOffline, count: offlineCount },
+    { id: "tutor", label: copy.navTutor },
+    { id: "certificates", label: copy.navCertificates, count: certCount },
+  ];
+
+  return (
+    <header className="no-print sticky top-0 z-30 h-14 bg-white border-b border-slate-200">
+      <div className="max-w-6xl mx-auto h-full px-3 sm:px-6 flex items-center justify-between gap-2 sm:gap-6">
+        <button
+          type="button"
+          onClick={() => onTabChange("home")}
+          className="flex items-center gap-2 text-[#0f2942] font-bold text-base sm:text-lg tracking-tight whitespace-nowrap shrink-0 min-h-[44px] focus-visible:outline-2 focus-visible:outline-emerald-600 rounded-lg"
+        >
+          <span className="w-8 h-8 rounded-lg bg-[#0f2942] text-white flex items-center justify-center shrink-0">
+            <BookOpen className="w-4 h-4" aria-hidden="true" />
+          </span>
+          <span>{copy.brandName}</span>
+        </button>
+
+        <nav
+          aria-label="Primary"
+          className="hidden lg:flex items-center gap-6 text-sm font-semibold"
+        >
+          {navItems.map((item) => {
+            const isActive = activeTab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => onTabChange(item.id)}
+                className={`relative py-2 whitespace-nowrap shrink-0 transition-colors focus-visible:outline-2 focus-visible:outline-emerald-600 ${
+                  isActive
+                    ? "text-emerald-700"
+                    : "text-slate-600 hover:text-[#0f2942]"
+                }`}
+              >
+                <span>{item.label}</span>
+                {typeof item.count === "number" && item.count > 0 && (
+                  <span className="ms-1.5 text-xs font-mono tabular-nums text-slate-500">
+                    ({item.count})
+                  </span>
+                )}
+                {isActive && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute bottom-0 inset-x-0 h-0.5 bg-emerald-600 rounded-full"
+                  />
+                )}
+              </button>
+            );
+          })}
+        </nav>
+
+        <div
+          ref={dropdownRef}
+          dir="ltr"
+          className="relative flex items-center gap-1.5 shrink-0"
+        >
+          <div
+            role="group"
+            aria-label="Quick language switcher"
+            className="flex items-center bg-slate-100 p-0.5 rounded-lg border border-slate-200"
+          >
+            {QUICK_LANGUAGES.map((item) => {
+              const selected = language === item.code;
+              return (
+                <button
+                  key={item.code}
+                  type="button"
+                  onClick={() => {
+                    onLanguageChange(item.code);
+                    setDropdownOpen(false);
+                  }}
+                  aria-pressed={selected}
+                  className={`px-2 sm:px-2.5 min-h-[34px] text-xs font-semibold rounded-md whitespace-nowrap shrink-0 transition-colors focus-visible:outline-2 focus-visible:outline-emerald-600 ${
+                    selected
+                      ? "bg-[#0f2942] text-white"
+                      : "text-slate-700 hover:text-[#0f2942]"
+                  }`}
+                >
+                  {item.nativeName}
+                </button>
+              );
+            })}
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setDropdownOpen((prev) => !prev)}
+            aria-expanded={dropdownOpen}
+            aria-label={copy.allWorldLanguagesBtn}
+            className={`inline-flex items-center gap-1 min-h-[38px] px-2.5 rounded-lg border text-xs font-semibold whitespace-nowrap shrink-0 transition-colors focus-visible:outline-2 focus-visible:outline-emerald-600 ${
+              !isQuickLang
+                ? "bg-emerald-600 border-emerald-600 text-white"
+                : "bg-white border-slate-300 text-[#0f2942] hover:border-emerald-600"
+            }`}
+          >
+            <Globe className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+            <span className="hidden sm:inline max-w-[92px] truncate">
+              {!isQuickLang ? currentLangMeta.name : copy.allWorldLanguagesBtn}
+            </span>
+            <ChevronDown className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+          </button>
+
+          {dropdownOpen && (
+            <div
+              role="dialog"
+              aria-label="All World Languages"
+              className="absolute right-0 top-12 w-72 sm:w-80 rounded-2xl bg-white border border-slate-200 shadow-lg p-3 z-50 space-y-2.5"
+            >
+              <div className="relative">
+                <Search
+                  className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                  aria-hidden="true"
+                />
+                <input
+                  type="search"
+                  autoFocus
+                  value={langQuery}
+                  onChange={(e) => setLangQuery(e.target.value)}
+                  placeholder={copy.searchLanguagePlaceholder}
+                  className="w-full min-h-[40px] pl-9 pr-3 py-1.5 rounded-xl bg-slate-50 border border-slate-200 text-sm text-slate-900 focus:outline-none focus:border-emerald-600"
+                />
+              </div>
+
+              <div className="max-h-64 overflow-y-auto divide-y divide-slate-100">
+                {filteredLanguages.length === 0 ? (
+                  <p className="py-4 text-center text-xs text-slate-500">
+                    {copy.noLanguageFound}
+                  </p>
+                ) : (
+                  filteredLanguages.map((lang) => {
+                    const selected = language === lang.code;
+                    return (
+                      <button
+                        key={lang.code}
+                        type="button"
+                        onClick={() => {
+                          onLanguageChange(lang.code);
+                          setDropdownOpen(false);
+                          setLangQuery("");
+                        }}
+                        className={`w-full min-h-[42px] px-2.5 py-2 flex items-center justify-between gap-2 text-left text-sm rounded-lg transition-colors ${
+                          selected
+                            ? "bg-emerald-50 text-emerald-900 font-semibold"
+                            : "text-slate-800 hover:bg-slate-50"
+                        }`}
+                      >
+                        <span className="truncate">
+                          {lang.name}{" "}
+                          <span className="text-slate-500 font-normal">
+                            · {lang.nativeName}
+                          </span>
+                        </span>
+                        {selected && (
+                          <Check
+                            className="w-4 h-4 text-emerald-600 shrink-0"
+                            aria-hidden="true"
+                          />
+                        )}
+                      </button>
+                    );
+                  })
+                )}
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+    </header>
+  );
+}
