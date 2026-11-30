@@ -366,7 +366,7 @@ export function loadCustomLanguagePacks(): LanguageLearningPack[] {
           typeof (p as LanguageLearningPack).name === "string" &&
           Boolean((p as LanguageLearningPack).levels)
       )
-      .slice(0, 12);
+      .slice(0, 20);
   } catch {
     return [];
   }
@@ -376,7 +376,7 @@ export function saveCustomLanguagePacks(packs: LanguageLearningPack[]): void {
   try {
     localStorage.setItem(
       KEYS.CUSTOM_LANG_PACKS,
-      JSON.stringify(packs.slice(0, 12))
+      JSON.stringify(packs.slice(0, 20))
     );
   } catch {
     // ignore quota errors
@@ -395,7 +395,7 @@ export function loadLanguageProgress(): Record<
       return {};
     }
     const clean: Record<string, LanguageProficiencyLevel[]> = {};
-    for (const [code, levels] of Object.entries(parsed).slice(0, 40)) {
+    for (const [code, levels] of Object.entries(parsed).slice(0, 70)) {
       const safeCode = sanitizeTextInput(code, 16);
       if (safeCode && Array.isArray(levels)) {
         clean[safeCode] = levels.filter((lvl): lvl is LanguageProficiencyLevel =>

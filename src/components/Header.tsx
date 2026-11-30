@@ -238,6 +238,13 @@ export function Header({
                 />
               </div>
 
+              <div className="flex items-center justify-between px-1 text-[11px] font-semibold text-slate-500">
+                <span>
+                  {filteredLanguages.length} / {ALL_WORLD_LANGUAGES.length}
+                </span>
+                <span>South Asian &amp; World</span>
+              </div>
+
               <div className="max-h-64 overflow-y-auto divide-y divide-slate-100">
                 {filteredLanguages.length === 0 ? (
                   <p className="py-4 text-center text-xs text-slate-500">

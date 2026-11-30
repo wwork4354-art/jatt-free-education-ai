@@ -19,6 +19,7 @@ interface VisualBlackboardProps {
   slides: BlackboardSlide[];
   topicTitle: string;
   speechCodeOverride?: string;
+  fallbackSpeechCodeOverride?: string;
   onClose?: () => void;
 }
 
@@ -106,12 +107,15 @@ export function VisualBlackboard({
   slides,
   topicTitle,
   speechCodeOverride,
+  fallbackSpeechCodeOverride,
   onClose,
 }: VisualBlackboardProps) {
   const copy = getUiCopy(language);
   const langMeta = getWorldLanguage(language);
   const isRtl = Boolean(langMeta.isRtl);
   const speechCode = speechCodeOverride ?? langMeta.speechCode;
+  const fallbackSpeechCode =
+    fallbackSpeechCodeOverride ?? langMeta.fallbackSpeechCode;
 
   const [stepIdx, setStepIdx] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
@@ -160,9 +164,15 @@ export function VisualBlackboard({
     };
 
     if (voiceEnabled) {
-      const spoken = speakText(currentSlide.narration, speechCode, () => {
-        timerRef.current = window.setTimeout(advanceOrStop, 650);
-      });
+      const spoken = speakText(
+        currentSlide.narration,
+        speechCode,
+        () => {
+          timerRef.current = window.setTimeout(advanceOrStop, 650);
+        },
+        0.95,
+        fallbackSpeechCode
+      );
       if (!spoken) {
         timerRef.current = window.setTimeout(advanceOrStop, 4500);
       }
@@ -174,7 +184,15 @@ export function VisualBlackboard({
       clearAutoTimer();
       stopSpeaking();
     };
-  }, [isPlaying, stepIdx, voiceEnabled, currentSlide, safeSlides.length, speechCode]);
+  }, [
+    isPlaying,
+    stepIdx,
+    voiceEnabled,
+    currentSlide,
+    safeSlides.length,
+    speechCode,
+    fallbackSpeechCode,
+  ]);
 
   if (!currentSlide) return null;
 

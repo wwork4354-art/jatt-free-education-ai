@@ -181,11 +181,13 @@ export function LearnLanguageSection({ language }: LearnLanguageSectionProps) {
       return;
     }
     setSpeakingId(id);
+    const activeMeta = getWorldLanguage(activePack.code);
     const ok = speakText(
       text,
       activePack.speechCode,
       () => setSpeakingId(null),
-      rate
+      rate,
+      activeMeta.fallbackSpeechCode
     );
     if (!ok) setSpeakingId(null);
   };
@@ -263,6 +265,13 @@ export function LearnLanguageSection({ language }: LearnLanguageSectionProps) {
 
     const meta = EXTRA_AI_LEARNABLE_LANGUAGES.find((l) => l.code === code);
     if (!meta) return;
+
+    if (typeof navigator !== "undefined" && !navigator.onLine) {
+      setPackError(
+        `Please connect briefly to generate the ${meta.name} lesson once; after that it stays saved offline.`
+      );
+      return;
+    }
 
     const cooldown = checkClientCooldown("lang_pack", 4000, 5);
     if (!cooldown.allowed) {
@@ -352,7 +361,7 @@ export function LearnLanguageSection({ language }: LearnLanguageSectionProps) {
             <span>
               {activePack
                 ? `${activePack.name} · ${activePack.nativeName} · ${activePack.scriptNote}`
-                : `${allPacks.length}+ Languages · Zero to Fluent`}
+                : `${FEATURED_LANGUAGE_PACKS.length + EXTRA_AI_LEARNABLE_LANGUAGES.length}+ Languages · Zero to Fluent`}
             </span>
           </div>
           <h2
@@ -382,11 +391,24 @@ export function LearnLanguageSection({ language }: LearnLanguageSectionProps) {
                 ? copy.generatingLangPackBtn
                 : copy.moreLanguagesBtn}
             </option>
-            {EXTRA_AI_LEARNABLE_LANGUAGES.map((l) => (
-              <option key={l.code} value={l.code}>
-                {l.name} ({l.nativeName})
-              </option>
-            ))}
+            <optgroup label="South Asian & Regional Languages">
+              {EXTRA_AI_LEARNABLE_LANGUAGES.filter(
+                (l) => l.region === "south-asia"
+              ).map((l) => (
+                <option key={l.code} value={l.code}>
+                  {l.name} ({l.nativeName})
+                </option>
+              ))}
+            </optgroup>
+            <optgroup label="World Languages">
+              {EXTRA_AI_LEARNABLE_LANGUAGES.filter(
+                (l) => l.region !== "south-asia"
+              ).map((l) => (
+                <option key={l.code} value={l.code}>
+                  {l.name} ({l.nativeName})
+                </option>
+              ))}
+            </optgroup>
           </select>
         </div>
       </div>

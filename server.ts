@@ -79,8 +79,33 @@ function buildLanguageInstruction(
   if (language === "roman") {
     return "Respond in friendly, easy-to-read Roman Urdu (everyday Urdu written in English letters, mixed naturally with standard English study terms).";
   }
+  const regionalHints: Record<string, string> = {
+    skr: "Write strictly in authentic Saraiki using Perso-Arabic/Shahmukhi script (سرائیکی) with clear everyday Saraiki vocabulary.",
+    hno: "Write strictly in authentic Hindko using Perso-Arabic script (ہندکو) with clear everyday Hindko vocabulary.",
+    ks: "Write strictly in Kashmiri using Perso-Arabic script (کٲشُر) with clear simple words.",
+    pa: "Write strictly in Punjabi (پنجابی / ਪੰਜਾਬੀ Shahmukhi or Gurmukhi) using clear everyday Punjabi.",
+    sd: "Write strictly in Sindhi using Perso-Arabic Sindhi script (سنڌي).",
+    ps: "Write strictly in Pashto using Pashto script (پښتو).",
+    bal: "Write strictly in Balochi using Perso-Arabic script (بلوچی).",
+    sa: "Write in clear Sanskrit (संस्कृतम् in Devanagari script) with simple everyday pedagogical phrasing so learners understand easily.",
+    mr: "Write strictly in Marathi using Devanagari script (मराठी).",
+    ne: "Write strictly in Nepali using Devanagari script (नेपाली).",
+    hi: "Write strictly in Hindi using Devanagari script (हिन्दी).",
+    gu: "Write strictly in Gujarati using Gujarati script (ગુજરાતી).",
+    ta: "Write strictly in Tamil using Tamil script (தமிழ்).",
+    te: "Write strictly in Telugu using Telugu script (తెలుగు).",
+    kn: "Write strictly in Kannada using Kannada script (ಕನ್ನಡ).",
+    ml: "Write strictly in Malayalam using Malayalam script (മലയാളം).",
+    or: "Write strictly in Odia using Odia script (ଓଡ଼ିଆ).",
+    as: "Write strictly in Assamese using Assamese script (অসমীয়া).",
+    bn: "Write strictly in Bengali using Bengali script (বাংলা).",
+    si: "Write strictly in Sinhala using Sinhala script (සිංහල).",
+  };
+  if (language && regionalHints[language]) {
+    return `${regionalHints[language]} Keep explanations warm, student-friendly, and concise for mobile reading & Text-to-Speech.`;
+  }
   if (language && language !== "en" && languageName) {
-    return `Respond strictly in ${languageName} (${nativeLanguageName ?? languageName}) using its standard native script. Keep explanations clear, warm, and easy to follow.`;
+    return `Respond strictly in ${languageName} (${nativeLanguageName ?? languageName}) using its standard native script. Keep explanations clear, warm, and easy to follow for mobile reading & Text-to-Speech.`;
   }
   return "Respond in clear, simple English suitable for learners. If the student asks in another language, match their language naturally.";
 }
@@ -322,16 +347,20 @@ async function startServer() {
         ? `Previous conversation:\n${recentHistory}\n\nStudent's new question: ${cleanQuestion}`
         : cleanQuestion;
 
-      const response = await ai.models.generateContent({
-        model: "gemini-4-hydrogen",
-        contents: prompt,
-        config: {
-          systemInstruction,
-          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-        },
-      });
+      const response = await generateWithBackoff((modelName) =>
+        ai.models.generateContent({
+          model: modelName,
+          contents: prompt,
+          config: {
+            systemInstruction,
+            ...(modelName === "gemini-4-hydrogen"
+              ? { thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } }
+              : {}),
+          },
+        })
+      );
 
-      const answer = response.text?.trim();
+      const answer = sanitizeServerText(response.text?.trim(), 2500);
       if (!answer) {
         res.status(502).json({
           error: "Could not generate an answer right now. Please try again.",
@@ -342,9 +371,12 @@ async function startServer() {
       res.json({ answer });
     } catch (err: unknown) {
       console.error("AI Tutor error:", err);
-      const message =
-        err instanceof Error ? err.message : "Failed to reach AI Teacher.";
-      res.status(500).json({ error: message });
+      const status = isTransientAiError(err) ? 503 : 500;
+      const message = formatFriendlyAiError(
+        err,
+        "Failed to reach AI Teacher."
+      );
+      res.status(status).json({ error: message });
     }
   });
 
@@ -407,48 +439,52 @@ async function startServer() {
         ? `Topic: ${cleanTopic}\nReference context:\n${cleanContext}`
         : `Topic: ${cleanTopic}`;
 
-      const response = await ai.models.generateContent({
-        model: "gemini-4-hydrogen",
-        contents: prompt,
-        config: {
-          systemInstruction,
-          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-          responseMimeType: "application/json",
-          responseSchema: {
-            type: Type.OBJECT,
-            properties: {
-              slides: {
-                type: Type.ARRAY,
-                items: {
-                  type: Type.OBJECT,
-                  properties: {
-                    stepNumber: { type: Type.INTEGER },
-                    title: { type: Type.STRING },
-                    visualType: { type: Type.STRING },
-                    boardLines: {
-                      type: Type.ARRAY,
-                      items: { type: Type.STRING },
+      const response = await generateWithBackoff((modelName) =>
+        ai.models.generateContent({
+          model: modelName,
+          contents: prompt,
+          config: {
+            systemInstruction,
+            ...(modelName === "gemini-4-hydrogen"
+              ? { thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } }
+              : {}),
+            responseMimeType: "application/json",
+            responseSchema: {
+              type: Type.OBJECT,
+              properties: {
+                slides: {
+                  type: Type.ARRAY,
+                  items: {
+                    type: Type.OBJECT,
+                    properties: {
+                      stepNumber: { type: Type.INTEGER },
+                      title: { type: Type.STRING },
+                      visualType: { type: Type.STRING },
+                      boardLines: {
+                        type: Type.ARRAY,
+                        items: { type: Type.STRING },
+                      },
+                      diagramNodes: {
+                        type: Type.ARRAY,
+                        items: { type: Type.STRING },
+                      },
+                      narration: { type: Type.STRING },
                     },
-                    diagramNodes: {
-                      type: Type.ARRAY,
-                      items: { type: Type.STRING },
-                    },
-                    narration: { type: Type.STRING },
+                    required: [
+                      "stepNumber",
+                      "title",
+                      "visualType",
+                      "boardLines",
+                      "narration",
+                    ],
                   },
-                  required: [
-                    "stepNumber",
-                    "title",
-                    "visualType",
-                    "boardLines",
-                    "narration",
-                  ],
                 },
               },
+              required: ["slides"],
             },
-            required: ["slides"],
           },
-        },
-      });
+        })
+      );
 
       const raw = (response.text ?? "{}").trim();
       const parsed = JSON.parse(raw) as { slides?: unknown[] };
@@ -462,9 +498,12 @@ async function startServer() {
       res.json({ slides: parsed.slides });
     } catch (err: unknown) {
       console.error("Blackboard generation error:", err);
-      const message =
-        err instanceof Error ? err.message : "Failed to generate blackboard.";
-      res.status(500).json({ error: message });
+      const status = isTransientAiError(err) ? 503 : 500;
+      const message = formatFriendlyAiError(
+        err,
+        "Failed to generate blackboard."
+      );
+      res.status(status).json({ error: message });
     }
   });
 
@@ -833,45 +872,49 @@ async function startServer() {
         required: ["title", "goal", "phrases", "quiz"],
       };
 
-      const response = await ai.models.generateContent({
-        model: "gemini-4-hydrogen",
-        contents: `Generate a complete Beginner to Fluent language learning pack for ${cleanTargetName}.`,
-        config: {
-          systemInstruction,
-          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-          responseMimeType: "application/json",
-          responseSchema: {
-            type: Type.OBJECT,
-            properties: {
-              scriptNote: { type: Type.STRING },
-              alphabetBasics: {
-                type: Type.ARRAY,
-                items: {
-                  type: Type.OBJECT,
-                  properties: {
-                    symbol: { type: Type.STRING },
-                    sound: { type: Type.STRING },
-                    sample: { type: Type.STRING },
+      const response = await generateWithBackoff((modelName) =>
+        ai.models.generateContent({
+          model: modelName,
+          contents: `Generate a complete Beginner to Fluent language learning pack for ${cleanTargetName}.`,
+          config: {
+            systemInstruction,
+            ...(modelName === "gemini-4-hydrogen"
+              ? { thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } }
+              : {}),
+            responseMimeType: "application/json",
+            responseSchema: {
+              type: Type.OBJECT,
+              properties: {
+                scriptNote: { type: Type.STRING },
+                alphabetBasics: {
+                  type: Type.ARRAY,
+                  items: {
+                    type: Type.OBJECT,
+                    properties: {
+                      symbol: { type: Type.STRING },
+                      sound: { type: Type.STRING },
+                      sample: { type: Type.STRING },
+                    },
+                    required: ["symbol", "sound", "sample"],
                   },
-                  required: ["symbol", "sound", "sample"],
                 },
+                beginner: levelSchema,
+                elementary: levelSchema,
+                intermediate: levelSchema,
+                fluent: levelSchema,
               },
-              beginner: levelSchema,
-              elementary: levelSchema,
-              intermediate: levelSchema,
-              fluent: levelSchema,
+              required: [
+                "scriptNote",
+                "alphabetBasics",
+                "beginner",
+                "elementary",
+                "intermediate",
+                "fluent",
+              ],
             },
-            required: [
-              "scriptNote",
-              "alphabetBasics",
-              "beginner",
-              "elementary",
-              "intermediate",
-              "fluent",
-            ],
           },
-        },
-      });
+        })
+      );
 
       const raw = (response.text ?? "{}").trim();
       const parsed = JSON.parse(raw);
@@ -898,24 +941,26 @@ async function startServer() {
         }
       ) => ({
         level: lvl,
-        title: obj?.title || lvl,
-        goal: obj?.goal || "",
+        title: sanitizeServerText(obj?.title, 100) || lvl,
+        goal: sanitizeServerText(obj?.goal, 200) || "",
         phrases: Array.isArray(obj?.phrases)
           ? obj.phrases.slice(0, 4).map((p, idx) => ({
               id: `${code}-${lvl}-p${idx}`,
-              native: p.native,
-              transliteration: p.transliteration,
-              meaning: p.meaning,
-              contextTip: p.contextTip,
+              native: sanitizeServerText(p.native, 260),
+              transliteration: sanitizeServerText(p.transliteration, 260),
+              meaning: sanitizeServerText(p.meaning, 260),
+              contextTip: sanitizeServerText(p.contextTip, 220),
             }))
           : [],
         quiz: Array.isArray(obj?.quiz)
           ? obj.quiz.slice(0, 3).map((q, idx) => ({
               id: `${code}-${lvl}-q${idx}`,
-              prompt: q.prompt,
-              targetPhrase: q.targetPhrase,
-              transliteration: q.transliteration,
-              options: Array.isArray(q.options) ? q.options.slice(0, 4) : [],
+              prompt: sanitizeServerText(q.prompt, 200),
+              targetPhrase: sanitizeServerText(q.targetPhrase, 240),
+              transliteration: sanitizeServerText(q.transliteration, 240),
+              options: Array.isArray(q.options)
+                ? q.options.slice(0, 4).map((o) => sanitizeServerText(o, 160))
+                : [],
               correctIndex:
                 typeof q.correctIndex === "number" &&
                 q.correctIndex >= 0 &&
@@ -933,10 +978,15 @@ async function startServer() {
         speechCode: cleanSpeechCode,
         isRtl: Boolean(isRtl),
         scriptNote:
-          parsed.scriptNote || `${cleanTargetName} step-by-step practice`,
+          sanitizeServerText(parsed.scriptNote, 120) ||
+          `${cleanTargetName} step-by-step practice`,
         isAiGenerated: true,
         alphabetBasics: Array.isArray(parsed.alphabetBasics)
-          ? parsed.alphabetBasics.slice(0, 6)
+          ? parsed.alphabetBasics.slice(0, 6).map((a: { symbol?: string; sound?: string; sample?: string }) => ({
+              symbol: sanitizeServerText(a?.symbol, 24),
+              sound: sanitizeServerText(a?.sound, 60),
+              sample: sanitizeServerText(a?.sample, 80),
+            }))
           : [],
         levels: {
           beginner: normalizeLevel("beginner", parsed.beginner),
@@ -949,11 +999,12 @@ async function startServer() {
       res.json({ pack });
     } catch (err: unknown) {
       console.error("Language pack generation error:", err);
-      const message =
-        err instanceof Error
-          ? err.message
-          : "Failed to generate language learning pack.";
-      res.status(500).json({ error: message });
+      const status = isTransientAiError(err) ? 503 : 500;
+      const message = formatFriendlyAiError(
+        err,
+        "Failed to generate language learning pack."
+      );
+      res.status(status).json({ error: message });
     }
   });
 
@@ -1014,120 +1065,124 @@ async function startServer() {
         "For each lesson, generate 4 accurate MCQ questions (question, options[4], correctIndex, explanation) directly testing the uploaded syllabus/book content.",
       ].join("\n");
 
-      const response = await ai.models.generateContent({
-        model: "gemini-4-hydrogen",
-        contents: `Book/Syllabus Title: "${cleanTitle}"\n\nUploaded Content:\n${cleanBookText}`,
-        config: {
-          systemInstruction,
-          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-          responseMimeType: "application/json",
-          responseSchema: {
-            type: Type.OBJECT,
-            properties: {
-              courseTitle: { type: Type.STRING },
-              subjectTag: { type: Type.STRING },
-              description: { type: Type.STRING },
-              categoryType: { type: Type.STRING },
-              modules: {
-                type: Type.ARRAY,
-                items: {
-                  type: Type.OBJECT,
-                  properties: {
-                    moduleTitle: { type: Type.STRING },
-                    lessons: {
-                      type: Type.ARRAY,
-                      items: {
-                        type: Type.OBJECT,
-                        properties: {
-                          title: { type: Type.STRING },
-                          summary: { type: Type.STRING },
-                          durationMin: { type: Type.INTEGER },
-                          youtubeSearchQuery: { type: Type.STRING },
-                          overview: { type: Type.STRING },
-                          keyPoints: {
-                            type: Type.ARRAY,
-                            items: { type: Type.STRING },
-                          },
-                          exampleTitle: { type: Type.STRING },
-                          exampleBody: { type: Type.STRING },
-                          blackboardSlides: {
-                            type: Type.ARRAY,
-                            items: {
-                              type: Type.OBJECT,
-                              properties: {
-                                stepNumber: { type: Type.INTEGER },
-                                title: { type: Type.STRING },
-                                visualType: { type: Type.STRING },
-                                boardLines: {
-                                  type: Type.ARRAY,
-                                  items: { type: Type.STRING },
+      const response = await generateWithBackoff((modelName) =>
+        ai.models.generateContent({
+          model: modelName,
+          contents: `Book/Syllabus Title: "${cleanTitle}"\n\nUploaded Content:\n${cleanBookText}`,
+          config: {
+            systemInstruction,
+            ...(modelName === "gemini-4-hydrogen"
+              ? { thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } }
+              : {}),
+            responseMimeType: "application/json",
+            responseSchema: {
+              type: Type.OBJECT,
+              properties: {
+                courseTitle: { type: Type.STRING },
+                subjectTag: { type: Type.STRING },
+                description: { type: Type.STRING },
+                categoryType: { type: Type.STRING },
+                modules: {
+                  type: Type.ARRAY,
+                  items: {
+                    type: Type.OBJECT,
+                    properties: {
+                      moduleTitle: { type: Type.STRING },
+                      lessons: {
+                        type: Type.ARRAY,
+                        items: {
+                          type: Type.OBJECT,
+                          properties: {
+                            title: { type: Type.STRING },
+                            summary: { type: Type.STRING },
+                            durationMin: { type: Type.INTEGER },
+                            youtubeSearchQuery: { type: Type.STRING },
+                            overview: { type: Type.STRING },
+                            keyPoints: {
+                              type: Type.ARRAY,
+                              items: { type: Type.STRING },
+                            },
+                            exampleTitle: { type: Type.STRING },
+                            exampleBody: { type: Type.STRING },
+                            blackboardSlides: {
+                              type: Type.ARRAY,
+                              items: {
+                                type: Type.OBJECT,
+                                properties: {
+                                  stepNumber: { type: Type.INTEGER },
+                                  title: { type: Type.STRING },
+                                  visualType: { type: Type.STRING },
+                                  boardLines: {
+                                    type: Type.ARRAY,
+                                    items: { type: Type.STRING },
+                                  },
+                                  diagramNodes: {
+                                    type: Type.ARRAY,
+                                    items: { type: Type.STRING },
+                                  },
+                                  narration: { type: Type.STRING },
                                 },
-                                diagramNodes: {
-                                  type: Type.ARRAY,
-                                  items: { type: Type.STRING },
-                                },
-                                narration: { type: Type.STRING },
+                                required: [
+                                  "stepNumber",
+                                  "title",
+                                  "visualType",
+                                  "boardLines",
+                                  "narration",
+                                ],
                               },
-                              required: [
-                                "stepNumber",
-                                "title",
-                                "visualType",
-                                "boardLines",
-                                "narration",
-                              ],
+                            },
+                            quiz: {
+                              type: Type.ARRAY,
+                              items: {
+                                type: Type.OBJECT,
+                                properties: {
+                                  question: { type: Type.STRING },
+                                  options: {
+                                    type: Type.ARRAY,
+                                    items: { type: Type.STRING },
+                                  },
+                                  correctIndex: { type: Type.INTEGER },
+                                  explanation: { type: Type.STRING },
+                                },
+                                required: [
+                                  "question",
+                                  "options",
+                                  "correctIndex",
+                                  "explanation",
+                                ],
+                              },
                             },
                           },
-                          quiz: {
-                            type: Type.ARRAY,
-                            items: {
-                              type: Type.OBJECT,
-                              properties: {
-                                question: { type: Type.STRING },
-                                options: {
-                                  type: Type.ARRAY,
-                                  items: { type: Type.STRING },
-                                },
-                                correctIndex: { type: Type.INTEGER },
-                                explanation: { type: Type.STRING },
-                              },
-                              required: [
-                                "question",
-                                "options",
-                                "correctIndex",
-                                "explanation",
-                              ],
-                            },
-                          },
+                          required: [
+                            "title",
+                            "summary",
+                            "durationMin",
+                            "youtubeSearchQuery",
+                            "overview",
+                            "keyPoints",
+                            "exampleTitle",
+                            "exampleBody",
+                            "blackboardSlides",
+                            "quiz",
+                          ],
                         },
-                        required: [
-                          "title",
-                          "summary",
-                          "durationMin",
-                          "youtubeSearchQuery",
-                          "overview",
-                          "keyPoints",
-                          "exampleTitle",
-                          "exampleBody",
-                          "blackboardSlides",
-                          "quiz",
-                        ],
                       },
                     },
+                    required: ["moduleTitle", "lessons"],
                   },
-                  required: ["moduleTitle", "lessons"],
                 },
               },
+              required: [
+                "courseTitle",
+                "subjectTag",
+                "description",
+                "categoryType",
+                "modules",
+              ],
             },
-            required: [
-              "courseTitle",
-              "subjectTag",
-              "description",
-              "categoryType",
-              "modules",
-            ],
           },
-        },
-      });
+        })
+      );
 
       const rawJson = (response.text ?? "{}").trim();
       const parsed = JSON.parse(rawJson);
@@ -1140,9 +1195,12 @@ async function startServer() {
       res.json({ course: parsed });
     } catch (err: unknown) {
       console.error("Generate course from book error:", err);
-      res.status(500).json({
-        error: "Failed to build AI course from uploaded book.",
-      });
+      const status = isTransientAiError(err) ? 503 : 500;
+      const message = formatFriendlyAiError(
+        err,
+        "Failed to build AI course from uploaded book."
+      );
+      res.status(status).json({ error: message });
     }
   });
 

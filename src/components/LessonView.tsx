@@ -113,9 +113,18 @@ export function LessonView({
   const lessonTitle = getText(lesson.title, language);
   const courseTitle = getText(course.title, language);
   const blackboardSlides = getLessonBlackboardSlides(lesson, language);
-  const effectiveSpeechCode = course.generatedLanguageCode
-    ? getWorldLanguage(course.generatedLanguageCode).speechCode
-    : langMeta.speechCode;
+  const isCuratedEnglishFallback =
+    !course.generatedLanguageCode &&
+    language !== "en" &&
+    language !== "roman" &&
+    language !== "ur";
+  const effectiveLangMeta = course.generatedLanguageCode
+    ? getWorldLanguage(course.generatedLanguageCode)
+    : isCuratedEnglishFallback
+      ? getWorldLanguage("en")
+      : langMeta;
+  const effectiveSpeechCode = effectiveLangMeta.speechCode;
+  const effectiveFallbackSpeechCode = effectiveLangMeta.fallbackSpeechCode;
 
   const totalQuestions = lesson.quiz.length;
   const answeredCount = Object.keys(answers).length;
@@ -161,8 +170,12 @@ export function LessonView({
       `${notes.exampleTitle}: ${notes.exampleBody}`,
     ].join(". ");
 
-    const started = speakText(fullText, effectiveSpeechCode, () =>
-      setReadingNotes(false)
+    const started = speakText(
+      fullText,
+      effectiveSpeechCode,
+      () => setReadingNotes(false),
+      0.95,
+      effectiveFallbackSpeechCode
     );
     if (started) {
       setReadingNotes(true);
@@ -326,6 +339,7 @@ export function LessonView({
             slides={blackboardSlides}
             topicTitle={lessonTitle}
             speechCodeOverride={effectiveSpeechCode}
+            fallbackSpeechCodeOverride={effectiveFallbackSpeechCode}
           />
         </Suspense>
       ) : (

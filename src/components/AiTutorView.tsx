@@ -361,8 +361,12 @@ export function AiTutorView({
       return;
     }
 
-    const started = speakText(msg.text, langMeta.speechCode, () =>
-      setSpeakingMsgId(null)
+    const started = speakText(
+      msg.text,
+      langMeta.speechCode,
+      () => setSpeakingMsgId(null),
+      0.95,
+      langMeta.fallbackSpeechCode
     );
     if (started) {
       setSpeakingMsgId(msg.id);

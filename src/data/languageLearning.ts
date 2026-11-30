@@ -1,4 +1,5 @@
 import { LanguageLearningPack, LanguageProficiencyLevel } from "../types/education";
+import { ALL_WORLD_LANGUAGES } from "./languages";
 
 export const LANGUAGE_LEVEL_ORDER: LanguageProficiencyLevel[] = [
   "beginner",
@@ -3131,19 +3132,16 @@ export const FEATURED_LANGUAGE_PACKS: LanguageLearningPack[] = [
   },
 ];
 
-export const EXTRA_AI_LEARNABLE_LANGUAGES = [
-  { code: "fa", name: "Persian (Farsi)", nativeName: "فارسی", speechCode: "fa-IR", isRtl: true },
-  { code: "hi", name: "Hindi", nativeName: "हिन्दी", speechCode: "hi-IN", isRtl: false },
-  { code: "it", name: "Italian", nativeName: "Italiano", speechCode: "it-IT", isRtl: false },
-  { code: "pt", name: "Portuguese", nativeName: "Português", speechCode: "pt-BR", isRtl: false },
-  { code: "ru", name: "Russian", nativeName: "Русский", speechCode: "ru-RU", isRtl: false },
-  { code: "id", name: "Indonesian", nativeName: "Bahasa Indonesia", speechCode: "id-ID", isRtl: false },
-  { code: "ms", name: "Malay", nativeName: "Bahasa Melayu", speechCode: "ms-MY", isRtl: false },
-  { code: "bn", name: "Bengali", nativeName: "বাংলা", speechCode: "bn-BD", isRtl: false },
-  { code: "ps", name: "Pashto", nativeName: "پښتو", speechCode: "ps-AF", isRtl: true },
-  { code: "sd", name: "Sindhi", nativeName: "سنڌي", speechCode: "sd-PK", isRtl: true },
-  { code: "ur", name: "Urdu", nativeName: "اردو", speechCode: "ur-PK", isRtl: true },
-  { code: "th", name: "Thai", nativeName: "ไทย", speechCode: "th-TH", isRtl: false },
-  { code: "vi", name: "Vietnamese", nativeName: "Tiếng Việt", speechCode: "vi-VN", isRtl: false },
-  { code: "sw", name: "Swahili", nativeName: "Kiswahili", speechCode: "sw-KE", isRtl: false },
-];
+const FEATURED_CODES = new Set(FEATURED_LANGUAGE_PACKS.map((p) => p.code));
+
+export const EXTRA_AI_LEARNABLE_LANGUAGES = ALL_WORLD_LANGUAGES.filter(
+  (lang) => lang.code !== "roman" && !FEATURED_CODES.has(lang.code)
+).map((lang) => ({
+  code: lang.code,
+  name: lang.name,
+  nativeName: lang.nativeName,
+  speechCode: lang.speechCode,
+  fallbackSpeechCode: lang.fallbackSpeechCode,
+  region: lang.region ?? "world",
+  isRtl: Boolean(lang.isRtl),
+}));

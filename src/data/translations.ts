@@ -213,7 +213,7 @@ const EN_COPY: UiCopy = {
   liteBoostLabel: "Lite · 2GB RAM Boost",
   installAppBtn: "Install App",
   allWorldLanguagesBtn: "All Languages",
-  searchLanguagePlaceholder: "Search 25+ world languages...",
+  searchLanguagePlaceholder: "Search 60 world & regional languages...",
   noLanguageFound: "No matching language found",
   heroHeading: "Jatt Free Education AI — Grade 1 to PhD",
   heroSubheading:
@@ -354,7 +354,7 @@ const EN_COPY: UiCopy = {
   learnLanguageHeading: "Learn Any Language (Zero to Fluent)",
   learnLanguageSubheading:
     "Tap any language below to open beginner alphabets, daily spoken sentences, normal & slow audio, and speaking practice quizzes.",
-  moreLanguagesBtn: "More Languages (AI)...",
+  moreLanguagesBtn: "More Languages (50+ World & Regional)...",
   generatingLangPackBtn: "Creating Language Pack...",
   alphabetsTab: "Alphabets & Basics",
   dailySentencesTab: "Daily Sentences",
@@ -446,7 +446,7 @@ const ROMAN_COPY: UiCopy = {
   liteBoostLabel: "Lite · 2GB RAM Boost",
   installAppBtn: "App Install Karein",
   allWorldLanguagesBtn: "Tamam Zubanein",
-  searchLanguagePlaceholder: "25+ world languages talash karein...",
+  searchLanguagePlaceholder: "60 world aur regional zubanein talash karein...",
   noLanguageFound: "Koi zuban nahi mili",
   heroHeading: "Jatt Free Education AI — Class 1 se PhD Tak",
   heroSubheading:
@@ -586,7 +586,7 @@ const ROMAN_COPY: UiCopy = {
   learnLanguageHeading: "Learn Any Language (Zero to Fluent)",
   learnLanguageSubheading:
     "Kisi bhi zuban par tap karein aur Beginner alphabets, rozmarra jumle, tez/aahista audio aur speaking quiz shuru karein.",
-  moreLanguagesBtn: "Mazeed Zubanein (AI)...",
+  moreLanguagesBtn: "Mazeed Zubanein (50+ World & Regional)...",
   generatingLangPackBtn: "Zuban Course Ban Raha Hai...",
   alphabetsTab: "Haroof & Basics",
   dailySentencesTab: "Rozmarra Jumle",
@@ -678,7 +678,7 @@ const UR_COPY: UiCopy = {
   liteBoostLabel: "لائٹ · 2GB ریم بوسٹ",
   installAppBtn: "ایپ انسٹال کریں",
   allWorldLanguagesBtn: "تمام زبانیں",
-  searchLanguagePlaceholder: "25+ عالمی زبانیں تلاش کریں...",
+  searchLanguagePlaceholder: "60 عالمی اور علاقائی زبانیں تلاش کریں...",
   noLanguageFound: "کوئی زبان نہیں ملی",
   heroHeading: "Jatt Free Education AI — جماعت 1 سے پی ایچ ڈی تک",
   heroSubheading:
@@ -820,7 +820,7 @@ const UR_COPY: UiCopy = {
   learnLanguageHeading: "کوئی بھی زبان سیکھیں (Zero to Fluent)",
   learnLanguageSubheading:
     "نیچے کسی بھی زبان پر ٹیپ کریں اور حروفِ تہجی، روزمرہ جملے، تیز/آہستہ تلفظ آڈیو اور بولنے کی مشق فوراً شروع کریں۔",
-  moreLanguagesBtn: "مزید زبانیں (اے آئی)...",
+  moreLanguagesBtn: "مزید زبانیں (50+ عالمی و علاقائی)...",
   generatingLangPackBtn: "زبان کورس تیار ہو رہا ہے...",
   alphabetsTab: "حروف اور بنیادی باتیں",
   dailySentencesTab: "روزمرہ جملے",
