@@ -19,6 +19,13 @@ import { getStarterQuestions, getUiCopy } from "../data/translations";
 import { getWorldLanguage } from "../data/languages";
 import { speakText, stopSpeaking } from "../utils/speech";
 import { buildOfflineBlackboardFromText } from "../utils/blackboardBuilder";
+import { searchUploadedBookAnswer } from "../utils/bookParser";
+import {
+  checkClientCooldown,
+  hasSuspiciousPayload,
+  sanitizeTextInput,
+  sanitizeTutorOutput,
+} from "../utils/security";
 
 const VisualBlackboard = lazy(() =>
   import("./VisualBlackboard").then((m) => ({ default: m.VisualBlackboard }))
@@ -49,9 +56,11 @@ interface AiTutorViewProps {
   messages: TutorMessage[];
   onMessagesChange: (messages: TutorMessage[]) => void;
   lessonContext: string | null;
+  bookContext?: { title: string; content: string } | null;
   autoExplainRequest: { id: number; prompt: string } | null;
   onClearAutoExplain: () => void;
   onClearContext: () => void;
+  onClearBookContext?: () => void;
 }
 
 export function AiTutorView({
@@ -59,9 +68,11 @@ export function AiTutorView({
   messages,
   onMessagesChange,
   lessonContext,
+  bookContext,
   autoExplainRequest,
   onClearAutoExplain,
   onClearContext,
+  onClearBookContext,
 }: AiTutorViewProps) {
   const copy = getUiCopy(language);
   const langMeta = getWorldLanguage(language);
@@ -99,8 +110,23 @@ export function AiTutorView({
   }, []);
 
   const askTutor = async (questionText: string) => {
-    const trimmed = questionText.trim();
-    if (!trimmed || loading) return;
+    if (loading) return;
+    if (hasSuspiciousPayload(questionText)) {
+      setErrorMsg(copy.unsafeInputWarning);
+      return;
+    }
+
+    const trimmed = sanitizeTextInput(questionText, 400);
+    if (!trimmed) {
+      setErrorMsg(copy.unsafeInputWarning);
+      return;
+    }
+
+    const cooldown = checkClientCooldown("ai_tutor", 2500, 10);
+    if (!cooldown.allowed) {
+      setErrorMsg(`${copy.rateLimitWaitMsg} (${cooldown.waitSeconds}s)`);
+      return;
+    }
 
     setErrorMsg(null);
     const userMsg: TutorMessage = {
@@ -116,6 +142,31 @@ export function AiTutorView({
     const nextMessages = [...messages, userMsg];
     onMessagesChange(nextMessages);
     setInput("");
+
+    // Offline uploaded-book Q&A fallback when student has no internet
+    if (
+      bookContext &&
+      typeof navigator !== "undefined" &&
+      !navigator.onLine
+    ) {
+      const offlineAns = searchUploadedBookAnswer(
+        bookContext.title,
+        bookContext.content,
+        trimmed
+      );
+      const aiMsg: TutorMessage = {
+        id: `a-${Date.now()}`,
+        role: "assistant",
+        text: sanitizeTutorOutput(offlineAns, 2500),
+        timestamp: new Date().toLocaleTimeString([], {
+          hour: "2-digit",
+          minute: "2-digit",
+        }),
+      };
+      onMessagesChange([...nextMessages, aiMsg]);
+      return;
+    }
+
     setLoading(true);
 
     try {
@@ -127,10 +178,15 @@ export function AiTutorView({
           language,
           languageName: langMeta.name,
           nativeLanguageName: langMeta.nativeName,
-          lessonContext: lessonContext ?? undefined,
+          lessonContext: lessonContext
+            ? sanitizeTextInput(lessonContext, 160)
+            : undefined,
+          bookExcerpt: bookContext
+            ? sanitizeTutorOutput(bookContext.content, 3200)
+            : undefined,
           history: nextMessages.slice(-6).map((m) => ({
             role: m.role,
-            text: m.text,
+            text: sanitizeTutorOutput(m.text, 350),
           })),
         }),
       });
@@ -142,10 +198,11 @@ export function AiTutorView({
         );
       }
 
+      const safeAnswer = sanitizeTutorOutput(data.answer, 2500);
       const aiMsg: TutorMessage = {
         id: `a-${Date.now()}`,
         role: "assistant",
-        text: data.answer,
+        text: safeAnswer,
         timestamp: new Date().toLocaleTimeString([], {
           hour: "2-digit",
           minute: "2-digit",
@@ -168,20 +225,36 @@ export function AiTutorView({
     contextText?: string
   ) => {
     const cleanTopic =
-      topicText.trim() ||
-      lessonContext ||
-      messages[messages.length - 1]?.text.slice(0, 80) ||
+      sanitizeTextInput(topicText, 120) ||
+      sanitizeTextInput(lessonContext ?? "", 120) ||
+      sanitizeTextInput(messages[messages.length - 1]?.text ?? "", 80) ||
       "Step-by-Step Study Concept";
 
     if (boardLoading) return;
     setErrorMsg(null);
 
+    const safeContext = contextText
+      ? sanitizeTextInput(contextText, 600)
+      : bookContext
+        ? sanitizeTutorOutput(bookContext.content, 600)
+        : undefined;
+
     if (typeof navigator !== "undefined" && !navigator.onLine) {
       const offlineSlides = buildOfflineBlackboardFromText(
         cleanTopic,
-        contextText || cleanTopic
+        safeContext || cleanTopic
       );
       setActiveBoard({ topic: cleanTopic, slides: offlineSlides });
+      return;
+    }
+
+    const cooldown = checkClientCooldown("ai_board", 3000, 8);
+    if (!cooldown.allowed) {
+      const fallbackSlides = buildOfflineBlackboardFromText(
+        cleanTopic,
+        safeContext || cleanTopic
+      );
+      setActiveBoard({ topic: cleanTopic, slides: fallbackSlides });
       return;
     }
 
@@ -192,7 +265,7 @@ export function AiTutorView({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           topic: cleanTopic,
-          contextText,
+          contextText: safeContext,
           language,
           languageName: langMeta.name,
           nativeLanguageName: langMeta.nativeName,
@@ -211,7 +284,7 @@ export function AiTutorView({
     } catch {
       const fallbackSlides = buildOfflineBlackboardFromText(
         cleanTopic,
-        contextText || cleanTopic
+        safeContext || cleanTopic
       );
       setActiveBoard({ topic: cleanTopic, slides: fallbackSlides });
     } finally {
@@ -376,6 +449,53 @@ export function AiTutorView({
             onClose={() => setActiveBoard(null)}
           />
         </Suspense>
+      )}
+
+      {bookContext && (
+        <div className="rounded-xl bg-[#0f2942] text-white px-4 py-3 space-y-2 text-xs sm:text-sm">
+          <div className="flex items-center justify-between gap-3">
+            <span className="truncate font-semibold text-emerald-300">
+              {copy.govtBookSavedListTitle}: {bookContext.title}
+            </span>
+            {onClearBookContext && (
+              <button
+                type="button"
+                onClick={onClearBookContext}
+                className="inline-flex items-center gap-1 font-semibold text-slate-200 hover:text-white whitespace-nowrap shrink-0 min-h-[32px] px-2"
+              >
+                <X className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>{copy.tutorClearContext}</span>
+              </button>
+            )}
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              disabled={loading}
+              onClick={() =>
+                void askTutor(
+                  `Summarize key chapters and important exam questions from "${bookContext.title}".`
+                )
+              }
+              className="min-h-[34px] px-3 py-1 rounded-lg bg-white/15 hover:bg-white/25 text-white text-xs font-semibold transition-colors"
+            >
+              {copy.tutorQuickExplainAction}
+            </button>
+            <button
+              type="button"
+              disabled={boardLoading}
+              onClick={() =>
+                void openVisualBlackboard(
+                  bookContext.title,
+                  bookContext.content.slice(0, 600)
+                )
+              }
+              className="min-h-[34px] px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold transition-colors"
+            >
+              {copy.practicalBoardBtn}
+            </button>
+          </div>
+        </div>
       )}
 
       {lessonContext && (
@@ -618,6 +738,7 @@ export function AiTutorView({
 
           <input
             type="text"
+            maxLength={400}
             value={input}
             onChange={(e) => setInput(e.target.value)}
             placeholder={copy.tutorPlaceholder}

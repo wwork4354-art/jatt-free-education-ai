@@ -21,6 +21,7 @@ export interface UiCopy {
   generateCourseBtn: string;
   generatingCourseBtn: string;
   suggestedTopicsLabel: string;
+  boardQuickChipsLabel: string;
   levelAll: string;
   levelSchool: string;
   levelCollege: string;
@@ -163,17 +164,42 @@ export interface UiCopy {
   openingSkillMsg: string;
   openSkillBtn: string;
   syllabusHeading: string;
-  welcomeAuthTitle: string;
-  welcomeAuthSubtitle: string;
-  signInWithGoogleBtn: string;
-  signInShortBtn: string;
-  continueGuestBtn: string;
-  signOutBtn: string;
-  guestBadgeLabel: string;
-  authGuestReassurance: string;
-  signedInAsLabel: string;
-  authErrorGeneric: string;
-  certOptionalGoogleHint: string;
+  zeroAuthBadge: string;
+  zeroAuthShort: string;
+  antiScamBanner: string;
+  rateLimitWaitMsg: string;
+  unsafeInputWarning: string;
+  safeEduLinkNote: string;
+  diplomaFormalHeading: string;
+  diplomaGeneratorTitle: string;
+  diplomaGeneratorSubtitle: string;
+  studentNameLabel: string;
+  fatherNameLabel: string;
+  fatherNamePlaceholder: string;
+  fatherNameDisplayPrefix: string;
+  diplomaCourseLabel: string;
+  diplomaCoursePlaceholder: string;
+  gradeScoreLabel: string;
+  issueDateLabel: string;
+  officialSealLabel: string;
+  generateDiplomaBtn: string;
+  downloadPrintDiplomaBtn: string;
+  govtBookOpenBtn: string;
+  govtBookHeading: string;
+  govtBookSubheading: string;
+  govtBookTitleLabel: string;
+  govtBookTitlePlaceholder: string;
+  govtBookFileLabel: string;
+  govtBookPasteLabel: string;
+  govtBookPastePlaceholder: string;
+  govtBookGenerateBtn: string;
+  govtBookGeneratingBtn: string;
+  govtBookSavedListTitle: string;
+  govtBookOpenCourseBtn: string;
+  govtBookAskTutorBtn: string;
+  govtBookOfflineNote: string;
+  govtBookFileTooLarge: string;
+  govtBookPdfOfflineHint: string;
 }
 
 const EN_COPY: UiCopy = {
@@ -193,12 +219,13 @@ const EN_COPY: UiCopy = {
   heroSubheading:
     "Learn any school subject, university degree, coding, or skill in your own language. Ultra-lightweight for 2GB RAM phones and slow internet.",
   dataSaverHint: "Data-Saver Active · Works Online & Offline",
-  searchCourseHeading: "Search Any Course, Subject, or Degree",
+  searchCourseHeading: "Search Any Board Syllabus, Book, Course, or Degree",
   searchCoursePlaceholder:
-    "e.g., Class 9 Physics, LLM Constitutional Law, PhD Machine Learning, Quran Tajweed...",
+    "e.g., Punjab Board Class 9 Physics, Federal Board Matric, CBSE Class 10, LLM Law...",
   generateCourseBtn: "Create Syllabus",
-  generatingCourseBtn: "Creating...",
+  generatingCourseBtn: "Fetching Syllabus...",
   suggestedTopicsLabel: "Popular topics:",
+  boardQuickChipsLabel: "Auto Govt Board Syllabi:",
   levelAll: "All Levels",
   levelSchool: "Primary / School",
   levelCollege: "College / Inter",
@@ -357,21 +384,54 @@ const EN_COPY: UiCopy = {
   openingSkillMsg: "Preparing syllabus...",
   openSkillBtn: "Open Course",
   syllabusHeading: "Course Syllabus",
-  welcomeAuthTitle: "Welcome to TaleemPocket",
-  welcomeAuthSubtitle:
-    "Sign in with Google to display your profile and auto-fill your name on Digital Certificates, or continue instantly in Guest Mode.",
-  signInWithGoogleBtn: "Sign In with Google",
-  signInShortBtn: "Sign In",
-  continueGuestBtn: "Continue Without Login (Guest Mode)",
-  signOutBtn: "Sign Out",
-  guestBadgeLabel: "Guest",
-  authGuestReassurance:
-    "All courses, offline notes, AI Tutor, and certificates are 100% free — no Gmail account required.",
-  signedInAsLabel: "Signed in with Google",
-  authErrorGeneric:
-    "Google Sign-In popup was closed or blocked. You can try again or continue in Guest Mode.",
-  certOptionalGoogleHint:
-    "Optional: Sign in with Google to auto-fill your name on certificates.",
+  zeroAuthBadge:
+    "No Sign-Up • No Login • 100% Free Forever — We Never Ask For Your Email, Password, or Money",
+  zeroAuthShort: "No Login · 100% Free",
+  antiScamBanner: "Verified Official App — Never Pay Any Agent or Scammer",
+  rateLimitWaitMsg:
+    "Please wait a few seconds before sending another request.",
+  unsafeInputWarning:
+    "Please enter clean study text only (scripts or unsafe links are blocked).",
+  safeEduLinkNote:
+    "Verified educational links only — external scams & redirects are blocked.",
+  diplomaFormalHeading: "Certificate of Diploma / Completion",
+  diplomaGeneratorTitle: "Official Diploma & Course Certificate Generator",
+  diplomaGeneratorSubtitle:
+    "Completed any vocational skill, computer course, or school grade? Generate your official printable diploma with Father's Name, Grade, Certificate ID & Official Seal.",
+  studentNameLabel: "Student Full Name",
+  fatherNameLabel: "Father's Name",
+  fatherNamePlaceholder: "e.g., Muhammad Tariq",
+  fatherNameDisplayPrefix: "S/O · D/O",
+  diplomaCourseLabel: "Course / Diploma Title",
+  diplomaCoursePlaceholder:
+    "e.g., Beauty Parlor & Makeup Diploma, Mobile Repairing, Class 10...",
+  gradeScoreLabel: "Grade / Score",
+  issueDateLabel: "Issue Date",
+  officialSealLabel: "Official Seal · Jatt Free Education AI",
+  generateDiplomaBtn: "Generate Official Diploma Certificate",
+  downloadPrintDiplomaBtn: "Download / Print Certificate",
+  govtBookOpenBtn: "Paste / Upload Custom Book Notes",
+  govtBookHeading: "Govt Syllabus, Books & Notes Reader",
+  govtBookSubheading:
+    "Paste any textbook chapter or upload a .txt / .md / .pdf syllabus file. Instantly creates lessons, Visual Blackboard steps, MCQ quizzes, and AI Teacher support — even offline!",
+  govtBookTitleLabel: "Book / Syllabus Title",
+  govtBookTitlePlaceholder:
+    "e.g., Punjab Class 9 Physics New Syllabus 2026, CSS Pakistan Affairs...",
+  govtBookFileLabel: "Upload File (.pdf, .txt, .md — Max 3.5 MB)",
+  govtBookPasteLabel: "Or Paste Book / Syllabus Notes Text",
+  govtBookPastePlaceholder:
+    "Paste chapter text, definitions, or government syllabus outline here...",
+  govtBookGenerateBtn: "Create Lessons, Blackboard & Quiz",
+  govtBookGeneratingBtn: "Reading Book & Creating Course...",
+  govtBookSavedListTitle: "Your Uploaded Govt Books & Syllabi",
+  govtBookOpenCourseBtn: "Study Lessons & Quiz",
+  govtBookAskTutorBtn: "Ask AI Teacher",
+  govtBookOfflineNote:
+    "Saved locally on your phone — lessons, Visual Blackboard & MCQ quizzes work 100% offline.",
+  govtBookFileTooLarge:
+    "File is too large for 2GB RAM phones. Please choose a file under 3.5 MB or paste text.",
+  govtBookPdfOfflineHint:
+    "Scanned image PDF detected while offline. Connect briefly to extract text, or paste the chapter text below.",
 };
 
 const ROMAN_COPY: UiCopy = {
@@ -392,12 +452,13 @@ const ROMAN_COPY: UiCopy = {
   heroSubheading:
     "School, College, University, LLM, PhD ya koi bhi hunar apni zuban mein seekhein. 2GB RAM phone aur slow net ke liye super-fast.",
   dataSaverHint: "Data-Saver On · Online aur Offline Dono Mein Chalti Hai",
-  searchCourseHeading: "Koi Bhi Course, Subject ya Degree Talash Karein",
+  searchCourseHeading: "Koi Bhi Board Syllabus, Kitab, Course ya Degree Talash Karein",
   searchCoursePlaceholder:
-    "Maslan: Class 9 Physics, LLM Constitutional Law, PhD Machine Learning, Quran Tajweed...",
+    "Maslan: Punjab Board Class 9 Physics, Federal Board Matric, Sindh Board, CBSE...",
   generateCourseBtn: "Syllabus Banayein",
-  generatingCourseBtn: "Ban Raha Hai...",
+  generatingCourseBtn: "Syllabus Taiyar Ho Raha Hai...",
   suggestedTopicsLabel: "Mashhoor topics:",
+  boardQuickChipsLabel: "Auto Govt Board Syllabus:",
   levelAll: "Sab Levels",
   levelSchool: "Primary / School",
   levelCollege: "College / Inter",
@@ -555,21 +616,54 @@ const ROMAN_COPY: UiCopy = {
   openingSkillMsg: "Syllabus tayyar ho raha hai...",
   openSkillBtn: "Course Kholein",
   syllabusHeading: "Course Syllabus",
-  welcomeAuthTitle: "TaleemPocket Mein Khush Aamdeed",
-  welcomeAuthSubtitle:
-    "Apna profile dikhane aur Digital Certificates par naam khud-ba-khud bharne ke liye Google se Sign In karein, ya bina login Guest Mode mein parhna shuru karein.",
-  signInWithGoogleBtn: "Sign In with Google",
-  signInShortBtn: "Sign In",
-  continueGuestBtn: "Continue Without Login (Guest Mode)",
-  signOutBtn: "Sign Out",
-  guestBadgeLabel: "Guest",
-  authGuestReassurance:
-    "Tamam courses, offline notes, AI Ustaad aur certificates 100% muft hain — Gmail ke baghair bhi chalega.",
-  signedInAsLabel: "Google Account Connected",
-  authErrorGeneric:
-    "Google Sign-In popup band ho gaya ya block tha. Dobara koshish karein ya Guest Mode chalayein.",
-  certOptionalGoogleHint:
-    "Ikhtiyari: Certificate par apna naam khud bharne ke liye Google se Sign In karein.",
+  zeroAuthBadge:
+    "No Sign-Up • No Login • 100% Free Forever — We Never Ask For Your Email, Password, or Money",
+  zeroAuthShort: "Bina Login · 100% Muft",
+  antiScamBanner: "Verified Official App — Never Pay Any Agent or Scammer",
+  rateLimitWaitMsg:
+    "Meherbani farma kar aglay sawal se pehle chand second intezar karein.",
+  unsafeInputWarning:
+    "Sirf saaf taleemi sawal likhein — scripts aur mashkook links block hain.",
+  safeEduLinkNote:
+    "Sirf verified taleemi links chaltay hain — scam links block hain.",
+  diplomaFormalHeading: "Certificate of Diploma / Completion",
+  diplomaGeneratorTitle: "Official Diploma aur Course Certificate Generator",
+  diplomaGeneratorSubtitle:
+    "Beauty Parlor, Mehndi, Mobile Repairing, Computer ya School Grade mukammal kiya? Walid ka naam, Grade, Certificate ID aur Official Seal ke sath diploma banayein.",
+  studentNameLabel: "Talib-e-Ilm ka Poora Naam",
+  fatherNameLabel: "Walid ka Naam (Father's Name)",
+  fatherNamePlaceholder: "Maslan: Muhammad Tariq",
+  fatherNameDisplayPrefix: "S/O · D/O",
+  diplomaCourseLabel: "Course / Diploma ka Naam",
+  diplomaCoursePlaceholder:
+    "Maslan: Beauty Parlor Diploma, Mobile Repairing, Class 10...",
+  gradeScoreLabel: "Grade / Score",
+  issueDateLabel: "Tareekh-e-Ijra (Issue Date)",
+  officialSealLabel: "Official Seal · Jatt Free Education AI",
+  generateDiplomaBtn: "Official Diploma Certificate Banayein",
+  downloadPrintDiplomaBtn: "Download / Print Certificate",
+  govtBookOpenBtn: "Paste / Upload Custom Book Notes",
+  govtBookHeading: "Govt Syllabus, Kitab aur Notes Reader",
+  govtBookSubheading:
+    "Naya sarkaari syllabus ya kitab ka text paste karein ya .pdf / .txt file upload karein. Foran Lessons, Visual Blackboard, MCQ Quiz aur AI Ustaad tayyar — offline bhi!",
+  govtBookTitleLabel: "Kitab / Syllabus ka Naam",
+  govtBookTitlePlaceholder:
+    "Maslan: Punjab Class 9 Physics New Book, Matric English Notes...",
+  govtBookFileLabel: "File Upload Karein (.pdf, .txt, .md — Max 3.5 MB)",
+  govtBookPasteLabel: "Ya Kitab / Syllabus ka Text Yahan Paste Karein",
+  govtBookPastePlaceholder:
+    "Kitab ka chapter, definitions ya sarkaari syllabus yahan paste karein...",
+  govtBookGenerateBtn: "Lessons, Blackboard aur Quiz Banayein",
+  govtBookGeneratingBtn: "Kitab Parh Kar Course Ban Raha Hai...",
+  govtBookSavedListTitle: "Aap Ki Upload Ki Hui Kitabein aur Syllabi",
+  govtBookOpenCourseBtn: "Asbaaq aur Quiz Kholein",
+  govtBookAskTutorBtn: "AI Ustaad se Samjhein",
+  govtBookOfflineNote:
+    "Phone mein mahfooz — asbaaq, Visual Blackboard aur MCQs 100% offline chalte hain.",
+  govtBookFileTooLarge:
+    "File bari hai. 2GB RAM phone ke liye 3.5 MB se choti file chunein ya text paste karein.",
+  govtBookPdfOfflineHint:
+    "Ye scanned PDF lagti hai aur internet band hai. Text extract karne ke liye net on karein ya text paste karein.",
 };
 
 const UR_COPY: UiCopy = {
@@ -590,12 +684,13 @@ const UR_COPY: UiCopy = {
   heroSubheading:
     "اسکول، کالج، یونیورسٹی، ایل ایل ایم، پی ایچ ڈی یا کوئی بھی ہنر اپنی زبان میں سیکھیں۔ کم ریم والے فون اور سست انٹرنیٹ کے لیے تیز ترین ایپ۔",
   dataSaverHint: "ڈیٹا سیور فعال · آن لائن اور آف لائن مکمل دستیاب",
-  searchCourseHeading: "کوئی بھی کورس، مضمون یا ڈگری تلاش کریں",
+  searchCourseHeading: "کوئی بھی بورڈ نصاب، کتاب، کورس یا ڈگری تلاش کریں",
   searchCoursePlaceholder:
-    "مثال: Class 9 Physics، LLM Law، PhD Machine Learning، قرآن تجوید...",
+    "مثال: Punjab Board Class 9 Physics، Federal Board Matric، CBSE، LLM...",
   generateCourseBtn: "نصاب بنائیں",
-  generatingCourseBtn: "تیار ہو رہا ہے...",
+  generatingCourseBtn: "نصاب تیار ہو رہا ہے...",
   suggestedTopicsLabel: "مشہور موضوعات:",
+  boardQuickChipsLabel: "خودکار بورڈ نصاب:",
   levelAll: "تمام درجے",
   levelSchool: "پرائمری / اسکول",
   levelCollege: "کالج / انٹر",
@@ -755,21 +850,54 @@ const UR_COPY: UiCopy = {
   openingSkillMsg: "نصاب تیار ہو رہا ہے...",
   openSkillBtn: "کورس کھولیں",
   syllabusHeading: "کورس کا نصاب",
-  welcomeAuthTitle: "تعلیم پاکٹ میں خوش آمدید",
-  welcomeAuthSubtitle:
-    "اپنا پروفائل دکھانے اور ڈیجیٹل سرٹیفکیٹس پر نام خودکار طور پر درج کرنے کے لیے گوگل سے سائن ان کریں، یا بغیر لاگ ان گیسٹ موڈ میں فوراً شروع کریں۔",
-  signInWithGoogleBtn: "گوگل کے ساتھ سائن ان کریں",
-  signInShortBtn: "سائن ان",
-  continueGuestBtn: "بغیر لاگ ان جاری رکھیں (گیسٹ موڈ)",
-  signOutBtn: "سائن آؤٹ",
-  guestBadgeLabel: "گیسٹ",
-  authGuestReassurance:
-    "تمام کورسز، آف لائن نوٹس، اے آئی استاد اور سرٹیفکیٹس 100 فیصد مفت ہیں — جی میل کے بغیر بھی دستیاب۔",
-  signedInAsLabel: "گوگل اکاؤنٹ منسلک ہے",
-  authErrorGeneric:
-    "گوگل سائن ان ونڈو بند ہو گئی یا بلاک تھی۔ دوبارہ کوشش کریں یا گیسٹ موڈ استعمال کریں۔",
-  certOptionalGoogleHint:
-    "اختیاری: سرٹیفکیٹ پر اپنا نام خودکار درج کرنے کے لیے گوگل سے سائن ان کریں۔",
+  zeroAuthBadge:
+    "No Sign-Up • No Login • 100% Free Forever — We Never Ask For Your Email, Password, or Money",
+  zeroAuthShort: "بغیر لاگ ان · 100% مفت",
+  antiScamBanner: "Verified Official App — Never Pay Any Agent or Scammer",
+  rateLimitWaitMsg:
+    "براہ کرم اگلی درخواست بھیجنے سے پہلے چند سیکنڈ انتظار کریں۔",
+  unsafeInputWarning:
+    "براہ کرم صرف صاف تعلیمی متن لکھیں — اسکرپٹ یا مشکوک لنکس بلاک ہیں۔",
+  safeEduLinkNote:
+    "صرف تصدیق شدہ تعلیمی لنکس چلتے ہیں — اسکیم اور جعلی لنکس بلاک ہیں۔",
+  diplomaFormalHeading: "سرٹیفکیٹ آف ڈپلومہ / سندِ تکمیل",
+  diplomaGeneratorTitle: "آفیشل ڈپلومہ اور کورس سرٹیفکیٹ جنریٹر",
+  diplomaGeneratorSubtitle:
+    "بیوٹی پارلر، مہندی، موبائل ریپئرنگ، کمپیوٹر یا اسکول کلاس مکمل کی؟ والد کا نام، گریڈ، سرٹیفکیٹ آئی ڈی اور آفیشل مہر کے ساتھ ڈپلومہ بنائیں۔",
+  studentNameLabel: "طالب علم کا پورا نام",
+  fatherNameLabel: "والد کا نام",
+  fatherNamePlaceholder: "مثال: محمد طارق",
+  fatherNameDisplayPrefix: "ولد / بنت",
+  diplomaCourseLabel: "کورس / ڈپلومہ کا عنوان",
+  diplomaCoursePlaceholder:
+    "مثال: بیوٹی پارلر ڈپلومہ، موبائل ریپئرنگ، جماعت دہم...",
+  gradeScoreLabel: "گریڈ / نمبر",
+  issueDateLabel: "تاریخِ اجراء",
+  officialSealLabel: "آفیشل مہر · Jatt Free Education AI",
+  generateDiplomaBtn: "آفیشل ڈپلومہ سرٹیفکیٹ بنائیں",
+  downloadPrintDiplomaBtn: "ڈاؤن لوڈ / پرنٹ سرٹیفکیٹ",
+  govtBookOpenBtn: "ذاتی کتاب یا نوٹس پیسٹ / اپ لوڈ کریں",
+  govtBookHeading: "سرکاری نصاب، کتب اور نوٹس ریڈر",
+  govtBookSubheading:
+    "نیا سرکاری نصاب یا کتاب کا متن پیسٹ کریں یا .pdf / .txt فائل اپ لوڈ کریں۔ فوری طور پر اسباق، بصری بلیک بورڈ، کوئز اور اے آئی استاد تیار — آف لائن بھی!",
+  govtBookTitleLabel: "کتاب / نصاب کا نام",
+  govtBookTitlePlaceholder:
+    "مثال: پنجاب کلاس 9 فزکس نیا نصاب 2026، میٹرک انگلش نوٹس...",
+  govtBookFileLabel: "فائل اپ لوڈ کریں (.pdf, .txt, .md — زیادہ سے زیادہ 3.5 MB)",
+  govtBookPasteLabel: "یا کتاب / نصاب کا متن یہاں پیسٹ کریں",
+  govtBookPastePlaceholder:
+    "کتاب کا باب، اہم تعریفیں یا سرکاری نصاب کا متن یہاں پیسٹ کریں...",
+  govtBookGenerateBtn: "اسباق، بلیک بورڈ اور کوئز بنائیں",
+  govtBookGeneratingBtn: "کتاب پڑھ کر کورس تیار ہو رہا ہے...",
+  govtBookSavedListTitle: "آپ کی اپ لوڈ کردہ کتب اور نصاب",
+  govtBookOpenCourseBtn: "اسباق اور کوئز کھولیں",
+  govtBookAskTutorBtn: "اے آئی استاد سے سمجھیں",
+  govtBookOfflineNote:
+    "فون میں محفوظ — اسباق، بصری بلیک بورڈ اور کوئز 100% آف لائن چلتے ہیں۔",
+  govtBookFileTooLarge:
+    "فائل کا سائز بڑا ہے۔ براہ کرم 3.5 MB سے کم فائل منتخب کریں یا متن پیسٹ کریں۔",
+  govtBookPdfOfflineHint:
+    "یہ اسکین شدہ پی ڈی ایف ہے۔ ٹیکسٹ نکالنے کے لیے انٹرنیٹ آن کریں یا نیچے متن پیسٹ کریں۔",
 };
 
 export const UI_COPY: Record<string, UiCopy> = {
@@ -818,8 +946,15 @@ export function getStarterQuestions(
   ];
 }
 
+export const BOARD_SYLLABUS_EXAMPLES = [
+  "Punjab Board Class 9 Physics",
+  "Federal Board Matric",
+  "Sindh Board Class 10 Chemistry",
+  "KPK Board Class 9 Math",
+  "CBSE Class 10 Science",
+];
+
 export const COURSE_SEARCH_EXAMPLES = [
-  "Class 9 Physics",
   "LLM Constitutional Law",
   "PhD Machine Learning",
   "Mobile Repairing",

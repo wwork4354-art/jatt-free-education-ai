@@ -2,6 +2,7 @@ import { CertificateRecord, Language } from "../types/education";
 import { getUiCopy } from "../data/translations";
 import { getWorldLanguage } from "../data/languages";
 import { getText } from "./localize";
+import { sanitizeDisplayName, sanitizeTextInput } from "./security";
 
 function wrapCanvasText(
   ctx: CanvasRenderingContext2D,
@@ -33,12 +34,63 @@ function wrapCanvasText(
   return currentY;
 }
 
+function drawOfficialSeal(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  badgeText: string
+): void {
+  ctx.save();
+  // Outer gold-emerald ring
+  ctx.strokeStyle = "#b45309";
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.arc(cx, cy, 56, 0, Math.PI * 2);
+  ctx.stroke();
+
+  ctx.fillStyle = "#ecfdf5";
+  ctx.beginPath();
+  ctx.arc(cx, cy, 50, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.strokeStyle = "#059669";
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  ctx.arc(cx, cy, 46, 0, Math.PI * 2);
+  ctx.stroke();
+
+  ctx.textAlign = "center";
+  ctx.direction = "ltr";
+
+  ctx.fillStyle = "#0f2942";
+  ctx.font = '700 9px "Plus Jakarta Sans", sans-serif';
+  ctx.fillText("JATT FREE", cx, cy - 22);
+  ctx.fillText("EDUCATION AI", cx, cy - 11);
+
+  ctx.fillStyle = "#059669";
+  ctx.font = '700 18px "Plus Jakarta Sans", sans-serif';
+  ctx.fillText(badgeText, cx, cy + 10);
+
+  ctx.fillStyle = "#b45309";
+  ctx.font = '700 8px "IBM Plex Mono", monospace';
+  ctx.fillText("OFFICIAL SEAL", cx, cy + 27);
+  ctx.restore();
+}
+
 export function downloadCertificatePng(
   cert: CertificateRecord,
   language: Language
 ): void {
   const copy = getUiCopy(language);
   const langMeta = getWorldLanguage(language);
+  const cleanStudentName = sanitizeDisplayName(cert.studentName) || "Student";
+  const cleanFatherName = cert.fatherName
+    ? sanitizeDisplayName(cert.fatherName)
+    : "";
+  const cleanGradeLabel = cert.gradeLabel
+    ? sanitizeTextInput(cert.gradeLabel, 24)
+    : `${cert.scorePercent}%`;
+
   const canvas = document.createElement("canvas");
   canvas.width = 1200;
   canvas.height = 850;
@@ -67,83 +119,84 @@ export function downloadCertificatePng(
   ctx.direction = langMeta.isRtl ? "rtl" : "ltr";
 
   ctx.fillStyle = "#059669";
-  ctx.font = `700 24px ${fontPrimary}`;
-  ctx.fillText(copy.brandName.toUpperCase(), 600, 125);
+  ctx.font = `700 22px ${fontPrimary}`;
+  ctx.fillText(copy.brandName.toUpperCase(), 600, 116);
 
   ctx.fillStyle = "#0f2942";
-  ctx.font = `700 48px ${fontPrimary}`;
-  ctx.fillText(copy.certificateFormalHeading, 600, 195);
+  ctx.font = `700 42px ${fontPrimary}`;
+  const heading =
+    cert.certificateType === "diploma"
+      ? copy.diplomaFormalHeading
+      : copy.certificateFormalHeading;
+  ctx.fillText(heading, 600, 178);
 
   ctx.strokeStyle = "#cbd5e1";
   ctx.lineWidth = 2;
   ctx.beginPath();
-  ctx.moveTo(360, 225);
-  ctx.lineTo(840, 225);
+  ctx.moveTo(320, 206);
+  ctx.lineTo(880, 206);
   ctx.stroke();
 
   ctx.fillStyle = "#475569";
-  ctx.font = `600 22px ${fontPrimary}`;
-  ctx.fillText(copy.certificateAwardedTo, 600, 285);
+  ctx.font = `600 21px ${fontPrimary}`;
+  ctx.fillText(copy.certificateAwardedTo, 600, 258);
 
   ctx.fillStyle = "#0f2942";
-  ctx.font = `700 54px ${fontPrimary}`;
-  ctx.fillText(cert.studentName, 600, 355);
+  ctx.font = `700 50px ${fontPrimary}`;
+  ctx.fillText(cleanStudentName, 600, 322);
+
+  if (cleanFatherName) {
+    ctx.fillStyle = "#334155";
+    ctx.font = `600 22px ${fontPrimary}`;
+    ctx.fillText(`${copy.fatherNameDisplayPrefix}: ${cleanFatherName}`, 600, 362);
+  }
 
   ctx.strokeStyle = "#059669";
   ctx.lineWidth = 3;
   ctx.beginPath();
-  ctx.moveTo(280, 378);
-  ctx.lineTo(920, 378);
+  ctx.moveTo(280, cleanFatherName ? 386 : 348);
+  ctx.lineTo(920, cleanFatherName ? 386 : 348);
   ctx.stroke();
 
   ctx.fillStyle = "#475569";
-  ctx.font = `400 22px ${fontPrimary}`;
-  ctx.fillText(copy.certificateForCompleting, 600, 440);
+  ctx.font = `400 21px ${fontPrimary}`;
+  ctx.fillText(copy.certificateForCompleting, 600, 434);
 
   ctx.fillStyle = "#0f2942";
-  ctx.font = `700 32px ${fontPrimary}`;
-  const courseLine = `${getText(cert.courseTitle, language)} — ${getText(cert.lessonTitle, language)}`;
-  const afterTitleY = wrapCanvasText(ctx, courseLine, 600, 495, 920, 42);
+  ctx.font = `700 30px ${fontPrimary}`;
+  const courseTitleText = getText(cert.courseTitle, language);
+  const lessonTitleText = getText(cert.lessonTitle, language);
+  const courseLine =
+    lessonTitleText && lessonTitleText !== courseTitleText
+      ? `${courseTitleText} — ${lessonTitleText}`
+      : courseTitleText;
+  const afterTitleY = wrapCanvasText(ctx, courseLine, 600, 486, 920, 40);
 
   ctx.fillStyle = "#059669";
-  ctx.font = `600 22px ${fontPrimary}`;
+  ctx.font = `700 22px ${fontPrimary}`;
   ctx.fillText(
-    `${getText(cert.categoryTitle, language)}  ·  ${copy.certificateScoreText}: ${cert.scorePercent}%`,
+    `${getText(cert.categoryTitle, language)}  ·  ${copy.gradeScoreLabel}: ${cleanGradeLabel}`,
     600,
-    Math.max(afterTitleY + 24, 575)
+    Math.max(afterTitleY + 20, 562)
   );
 
   ctx.direction = "ltr";
   ctx.fillStyle = "#64748b";
   ctx.font = `600 18px "IBM Plex Mono", monospace`;
   ctx.textAlign = "left";
-  ctx.fillText(`${copy.certificateIssuedOn}: ${cert.issuedAt}`, 110, 730);
+  ctx.fillText(`${copy.certificateIssuedOn}: ${cert.issuedAt}`, 110, 725);
 
   ctx.textAlign = "right";
-  ctx.fillText(`${copy.certificateIdLabel}: ${cert.verificationCode}`, 1090, 730);
+  ctx.fillText(`${copy.certificateIdLabel}: ${cert.verificationCode}`, 1090, 725);
 
-  ctx.strokeStyle = "#059669";
-  ctx.lineWidth = 4;
-  ctx.beginPath();
-  ctx.arc(600, 705, 42, 0, Math.PI * 2);
-  ctx.stroke();
-
-  ctx.fillStyle = "#ecfdf5";
-  ctx.beginPath();
-  ctx.arc(600, 705, 36, 0, Math.PI * 2);
-  ctx.fill();
-
-  ctx.fillStyle = "#059669";
-  ctx.textAlign = "center";
-  ctx.font = `700 18px ${fontPrimary}`;
-  ctx.fillText(`${cert.scorePercent}%`, 600, 712);
+  drawOfficialSeal(ctx, 600, 695, cleanGradeLabel);
 
   const link = document.createElement("a");
-  const safeName = cert.studentName
+  const safeName = cleanStudentName
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-|-$/g, "");
-  link.download = `taleempocket-certificate-${safeName || "student"}.png`;
+  link.download = `jatt-free-education-ai-certificate-${safeName || "student"}.png`;
   link.href = canvas.toDataURL("image/png");
   link.click();
 }

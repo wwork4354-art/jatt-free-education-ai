@@ -1,79 +1,199 @@
-import { useEffect, useState } from "react";
-import { Award, Download, Eye, Loader2, LogOut, Printer, X } from "lucide-react";
-import type { User } from "firebase/auth";
+import { useState } from "react";
+import {
+  Award,
+  Download,
+  Eye,
+  GraduationCap,
+  Printer,
+  ShieldCheck,
+  X,
+} from "lucide-react";
 import { CertificateRecord, Language } from "../types/education";
 import { getUiCopy } from "../data/translations";
 import { downloadCertificatePng } from "../utils/certificateCanvas";
 import { getText } from "../utils/localize";
+import { sanitizeDisplayName, sanitizeTextInput } from "../utils/security";
+
+export interface DiplomaDraftInput {
+  studentName: string;
+  fatherName: string;
+  courseTitle: string;
+  gradeLabel: string;
+  scorePercent: number;
+  issueDate: string;
+}
 
 interface CertificatesViewProps {
   language: Language;
   certificates: CertificateRecord[];
+  onCreateDiploma: (draft: DiplomaDraftInput) => CertificateRecord;
   onBrowseCourses: () => void;
-  user: User | null;
-  authLoading: boolean;
-  authError: string | null;
-  onSignInGoogle: () => void;
-  onSignOut: () => void;
 }
 
-function GoogleBadgeIcon() {
+const DIPLOMA_COURSE_PRESETS = [
+  "Beauty Parlor & Makeup Diploma",
+  "Mehndi Design (Basic to Bridal)",
+  "Silai Kadhai & Dress Designing",
+  "Mobile Repairing & Hardware",
+  "Computer & MS Office Diploma",
+  "School Grade Completion",
+];
+
+const GRADE_OPTIONS: Array<{ label: string; score: number }> = [
+  { label: "A+ (95%)", score: 95 },
+  { label: "A (88%)", score: 88 },
+  { label: "B+ (80%)", score: 80 },
+  { label: "B (72%)", score: 72 },
+  { label: "C (65%)", score: 65 },
+];
+
+function OfficialSealSvg({ scoreLabel }: { scoreLabel: string }) {
   return (
-    <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
-      <path
-        fill="#4285F4"
-        d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
-      />
-      <path
-        fill="#34A853"
-        d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
-      />
-      <path
-        fill="#FBBC05"
-        d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"
-      />
-      <path
-        fill="#EA4335"
-        d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"
-      />
-    </svg>
+    <div className="inline-flex flex-col items-center gap-1">
+      <svg
+        viewBox="0 0 120 120"
+        className="w-24 h-24 shrink-0"
+        role="img"
+        aria-label="Official Seal Jatt Free Education AI"
+      >
+        <circle
+          cx="60"
+          cy="60"
+          r="54"
+          fill="#ecfdf5"
+          stroke="#b45309"
+          strokeWidth="4"
+        />
+        <circle
+          cx="60"
+          cy="60"
+          r="46"
+          fill="none"
+          stroke="#059669"
+          strokeWidth="2.5"
+          strokeDasharray="4 2"
+        />
+        <text
+          x="60"
+          y="36"
+          textAnchor="middle"
+          fill="#0f2942"
+          fontSize="8.5"
+          fontWeight="800"
+        >
+          JATT FREE
+        </text>
+        <text
+          x="60"
+          y="46"
+          textAnchor="middle"
+          fill="#0f2942"
+          fontSize="8.5"
+          fontWeight="800"
+        >
+          EDUCATION AI
+        </text>
+        <text
+          x="60"
+          y="67"
+          textAnchor="middle"
+          fill="#059669"
+          fontSize="15"
+          fontWeight="800"
+        >
+          {scoreLabel.length > 9 ? scoreLabel.slice(0, 9) : scoreLabel}
+        </text>
+        <text
+          x="60"
+          y="85"
+          textAnchor="middle"
+          fill="#b45309"
+          fontSize="7.5"
+          fontWeight="700"
+        >
+          OFFICIAL SEAL
+        </text>
+      </svg>
+    </div>
   );
 }
 
 export function CertificatesView({
   language,
   certificates,
+  onCreateDiploma,
   onBrowseCourses,
-  user,
-  authLoading,
-  authError,
-  onSignInGoogle,
-  onSignOut,
 }: CertificatesViewProps) {
   const copy = getUiCopy(language);
   const [selectedCert, setSelectedCert] = useState<CertificateRecord | null>(
     certificates[0] ?? null
   );
-  const [avatarFailed, setAvatarFailed] = useState(false);
 
-  useEffect(() => {
-    setAvatarFailed(false);
-  }, [user?.photoURL]);
+  // Diploma Generator form state
+  const todayIso = new Date().toISOString().slice(0, 10);
+  const [studentName, setStudentName] = useState("");
+  const [fatherName, setFatherName] = useState("");
+  const [courseTitle, setCourseTitle] = useState(DIPLOMA_COURSE_PRESETS[0]);
+  const [selectedGradeIdx, setSelectedGradeIdx] = useState(0);
+  const [issueDate, setIssueDate] = useState(todayIso);
+  const [formError, setFormError] = useState<string | null>(null);
 
   const activeCert =
     selectedCert && certificates.some((c) => c.id === selectedCert.id)
       ? selectedCert
       : certificates[0] ?? null;
 
-  const userInitial = (
-    user?.displayName?.[0] ||
-    user?.email?.[0] ||
-    "S"
-  ).toUpperCase();
+  const handleDiplomaSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleanStudent = sanitizeDisplayName(studentName);
+    const cleanFather = sanitizeDisplayName(fatherName);
+    const cleanCourse = sanitizeTextInput(courseTitle, 120);
+
+    if (!cleanStudent || !cleanCourse) {
+      setFormError(copy.unsafeInputWarning);
+      return;
+    }
+
+    setFormError(null);
+    const chosenGrade = GRADE_OPTIONS[selectedGradeIdx] ?? GRADE_OPTIONS[0];
+    const formattedDate = issueDate
+      ? new Date(`${issueDate}T12:00:00`).toLocaleDateString("en-GB", {
+          day: "2-digit",
+          month: "short",
+          year: "numeric",
+        })
+      : new Date().toLocaleDateString("en-GB", {
+          day: "2-digit",
+          month: "short",
+          year: "numeric",
+        });
+
+    const created = onCreateDiploma({
+      studentName: cleanStudent,
+      fatherName: cleanFather,
+      courseTitle: cleanCourse,
+      gradeLabel: chosenGrade.label,
+      scorePercent: chosenGrade.score,
+      issueDate: formattedDate,
+    });
+
+    setSelectedCert(created);
+    setStudentName("");
+    setFatherName("");
+    window.setTimeout(() => {
+      document
+        .getElementById("diploma-preview-section")
+        ?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }, 60);
+  };
+
+  const handleDownloadAndPrint = (cert: CertificateRecord) => {
+    downloadCertificatePng(cert, language);
+  };
 
   return (
     <div className="max-w-4xl mx-auto space-y-6">
-      <header className="no-print flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-200 pb-4">
+      <header className="no-print space-y-3 border-b border-slate-200 pb-4">
         <div className="space-y-1">
           <h1 className="text-2xl sm:text-3xl font-bold text-[#0f2942]">
             {copy.certificatesTitle}
@@ -83,69 +203,179 @@ export function CertificatesView({
           </p>
         </div>
 
-        {/* Small optional Google Sign-In inside Certificates tab */}
-        <div className="shrink-0">
-          {user ? (
-            <div className="inline-flex items-center gap-2 rounded-xl bg-emerald-50 border border-emerald-200 px-3 py-1.5">
-              {user.photoURL && !avatarFailed ? (
-                <img
-                  src={user.photoURL}
-                  alt={user.displayName || "Student"}
-                  width={26}
-                  height={26}
-                  referrerPolicy="no-referrer"
-                  onError={() => setAvatarFailed(true)}
-                  className="w-6 h-6 rounded-full object-cover shrink-0 border border-emerald-300"
-                />
-              ) : (
-                <span className="w-6 h-6 rounded-full bg-[#0f2942] text-white text-[11px] font-bold flex items-center justify-center shrink-0">
-                  {userInitial}
-                </span>
-              )}
-              <span className="text-xs font-semibold text-[#0f2942] max-w-[130px] truncate">
-                {user.displayName || copy.signedInAsLabel}
-              </span>
-              <button
-                type="button"
-                onClick={onSignOut}
-                title={copy.signOutBtn}
-                className="inline-flex items-center gap-1 min-h-[30px] px-2 rounded-lg bg-white border border-slate-200 hover:border-rose-400 text-[11px] font-semibold text-slate-700 hover:text-rose-700"
-              >
-                <LogOut className="w-3 h-3" aria-hidden="true" />
-                <span>{copy.signOutBtn}</span>
-              </button>
-            </div>
-          ) : (
-            <div className="flex flex-col sm:items-end gap-1">
-              <button
-                type="button"
-                disabled={authLoading}
-                onClick={onSignInGoogle}
-                className="inline-flex items-center justify-center gap-2 min-h-[38px] px-3.5 py-1.5 rounded-xl bg-white border border-slate-300 hover:border-emerald-600 text-[#0f2942] text-xs font-semibold whitespace-nowrap shrink-0 transition-colors disabled:opacity-60"
-              >
-                {authLoading ? (
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
-                ) : (
-                  <GoogleBadgeIcon />
-                )}
-                <span>{copy.signInWithGoogleBtn}</span>
-              </button>
-              <span className="text-[11px] text-slate-500">
-                {copy.certOptionalGoogleHint}
-              </span>
-            </div>
-          )}
+        {/* Anti-Scam & Zero-Auth Safety Banner */}
+        <div
+          role="note"
+          className="rounded-xl bg-emerald-50 border border-emerald-200 px-4 py-3 flex items-start gap-2.5 text-emerald-950"
+        >
+          <ShieldCheck
+            className="w-5 h-5 text-emerald-700 shrink-0 mt-0.5"
+            aria-hidden="true"
+          />
+          <div className="space-y-0.5 text-xs sm:text-sm">
+            <p className="font-bold text-[#0f2942]">{copy.antiScamBanner}</p>
+            <p className="text-emerald-900">{copy.zeroAuthBadge}</p>
+          </div>
         </div>
       </header>
 
-      {authError && (
-        <div
-          role="alert"
-          className="no-print rounded-xl bg-amber-50 border border-amber-200 px-4 py-2.5 text-xs sm:text-sm text-amber-900"
-        >
-          {authError}
+      {/* Official Diploma & Course Certificate Generator */}
+      <section
+        aria-labelledby="diploma-generator-heading"
+        className="no-print rounded-2xl bg-white border border-slate-200 p-5 sm:p-6 space-y-4"
+      >
+        <div className="flex items-start gap-3">
+          <span className="w-10 h-10 rounded-xl bg-[#0f2942] text-white flex items-center justify-center shrink-0">
+            <GraduationCap className="w-5 h-5" aria-hidden="true" />
+          </span>
+          <div className="space-y-1">
+            <h2
+              id="diploma-generator-heading"
+              className="text-lg sm:text-xl font-bold text-[#0f2942]"
+            >
+              {copy.diplomaGeneratorTitle}
+            </h2>
+            <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
+              {copy.diplomaGeneratorSubtitle}
+            </p>
+          </div>
         </div>
-      )}
+
+        {/* Quick Diploma Course Presets */}
+        <div className="flex flex-wrap items-center gap-1.5">
+          {DIPLOMA_COURSE_PRESETS.map((preset) => {
+            const active = courseTitle === preset;
+            return (
+              <button
+                key={preset}
+                type="button"
+                onClick={() => setCourseTitle(preset)}
+                className={`min-h-[36px] px-3 py-1 rounded-lg border text-xs font-semibold transition-colors ${
+                  active
+                    ? "bg-emerald-600 border-emerald-600 text-white"
+                    : "bg-slate-50 border-slate-200 text-[#0f2942] hover:border-emerald-600"
+                }`}
+              >
+                {preset}
+              </button>
+            );
+          })}
+        </div>
+
+        <form onSubmit={handleDiplomaSubmit} className="space-y-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            <div className="space-y-1">
+              <label
+                htmlFor="diploma-student-name"
+                className="block text-xs font-bold text-[#0f2942]"
+              >
+                {copy.studentNameLabel} *
+              </label>
+              <input
+                id="diploma-student-name"
+                type="text"
+                required
+                maxLength={80}
+                value={studentName}
+                onChange={(e) => setStudentName(e.target.value)}
+                placeholder={copy.fullNamePlaceholder}
+                className="w-full min-h-[44px] px-3.5 py-2 rounded-xl bg-slate-50 border border-slate-300 text-sm text-slate-900 focus:outline-none focus:border-emerald-600"
+              />
+            </div>
+
+            <div className="space-y-1">
+              <label
+                htmlFor="diploma-father-name"
+                className="block text-xs font-bold text-[#0f2942]"
+              >
+                {copy.fatherNameLabel}
+              </label>
+              <input
+                id="diploma-father-name"
+                type="text"
+                maxLength={80}
+                value={fatherName}
+                onChange={(e) => setFatherName(e.target.value)}
+                placeholder={copy.fatherNamePlaceholder}
+                className="w-full min-h-[44px] px-3.5 py-2 rounded-xl bg-slate-50 border border-slate-300 text-sm text-slate-900 focus:outline-none focus:border-emerald-600"
+              />
+            </div>
+
+            <div className="space-y-1 sm:col-span-2">
+              <label
+                htmlFor="diploma-course-title"
+                className="block text-xs font-bold text-[#0f2942]"
+              >
+                {copy.diplomaCourseLabel} *
+              </label>
+              <input
+                id="diploma-course-title"
+                type="text"
+                required
+                maxLength={120}
+                value={courseTitle}
+                onChange={(e) => setCourseTitle(e.target.value)}
+                placeholder={copy.diplomaCoursePlaceholder}
+                className="w-full min-h-[44px] px-3.5 py-2 rounded-xl bg-slate-50 border border-slate-300 text-sm text-slate-900 focus:outline-none focus:border-emerald-600"
+              />
+            </div>
+
+            <div className="space-y-1">
+              <label
+                htmlFor="diploma-grade"
+                className="block text-xs font-bold text-[#0f2942]"
+              >
+                {copy.gradeScoreLabel}
+              </label>
+              <select
+                id="diploma-grade"
+                value={selectedGradeIdx}
+                onChange={(e) => setSelectedGradeIdx(Number(e.target.value))}
+                className="w-full min-h-[44px] px-3.5 py-2 rounded-xl bg-slate-50 border border-slate-300 text-sm text-slate-900 focus:outline-none focus:border-emerald-600"
+              >
+                {GRADE_OPTIONS.map((g, idx) => (
+                  <option key={g.label} value={idx}>
+                    {g.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="space-y-1">
+              <label
+                htmlFor="diploma-issue-date"
+                className="block text-xs font-bold text-[#0f2942]"
+              >
+                {copy.issueDateLabel}
+              </label>
+              <input
+                id="diploma-issue-date"
+                type="date"
+                value={issueDate}
+                onChange={(e) => setIssueDate(e.target.value)}
+                className="w-full min-h-[44px] px-3.5 py-2 rounded-xl bg-slate-50 border border-slate-300 text-sm text-slate-900 focus:outline-none focus:border-emerald-600"
+              />
+            </div>
+          </div>
+
+          {formError && (
+            <p
+              role="alert"
+              className="text-xs sm:text-sm text-rose-800 bg-rose-50 border border-rose-200 rounded-xl px-3.5 py-2"
+            >
+              {formError}
+            </p>
+          )}
+
+          <button
+            type="submit"
+            className="w-full sm:w-auto min-h-[48px] px-6 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-sm inline-flex items-center justify-center gap-2 transition-colors"
+          >
+            <Award className="w-4 h-4 shrink-0" aria-hidden="true" />
+            <span>{copy.generateDiplomaBtn}</span>
+          </button>
+        </form>
+      </section>
 
       {certificates.length === 0 ? (
         <div className="rounded-2xl bg-slate-50 border border-slate-200 p-8 text-center space-y-4">
@@ -163,7 +393,7 @@ export function CertificatesView({
           <button
             type="button"
             onClick={onBrowseCourses}
-            className="min-h-[44px] px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-sm transition-colors"
+            className="min-h-[44px] px-5 py-2.5 rounded-xl bg-[#0f2942] hover:bg-slate-800 text-white font-semibold text-sm transition-colors"
           >
             {copy.browseCategories}
           </button>
@@ -172,6 +402,7 @@ export function CertificatesView({
         <div className="space-y-6">
           {activeCert && (
             <section
+              id="diploma-preview-section"
               aria-label="Certificate Preview"
               className="print-only-certificate rounded-2xl bg-white border-4 border-[#0f2942] p-5 sm:p-8 space-y-6"
             >
@@ -181,7 +412,9 @@ export function CertificatesView({
                     {copy.brandName}
                   </p>
                   <h2 className="text-2xl sm:text-3xl font-bold text-[#0f2942]">
-                    {copy.certificateFormalHeading}
+                    {activeCert.certificateType === "diploma"
+                      ? copy.diplomaFormalHeading
+                      : copy.certificateFormalHeading}
                   </h2>
                 </div>
 
@@ -190,8 +423,14 @@ export function CertificatesView({
                     {copy.certificateAwardedTo}
                   </p>
                   <p className="text-2xl sm:text-4xl font-bold text-[#0f2942] underline decoration-emerald-600 decoration-2 underline-offset-8">
-                    {activeCert.studentName}
+                    {sanitizeDisplayName(activeCert.studentName) || "Student"}
                   </p>
+                  {activeCert.fatherName && (
+                    <p className="text-sm sm:text-base font-semibold text-slate-700 pt-1">
+                      {copy.fatherNameDisplayPrefix}:{" "}
+                      {sanitizeDisplayName(activeCert.fatherName)}
+                    </p>
+                  )}
                 </div>
 
                 <div className="space-y-1.5 max-w-xl mx-auto">
@@ -199,19 +438,31 @@ export function CertificatesView({
                     {copy.certificateForCompleting}
                   </p>
                   <p className="text-base sm:text-lg font-bold text-[#0f2942]">
-                    {getText(activeCert.courseTitle, language)} —{" "}
-                    {getText(activeCert.lessonTitle, language)}
+                    {getText(activeCert.courseTitle, language)}
+                    {getText(activeCert.lessonTitle, language) &&
+                    getText(activeCert.lessonTitle, language) !==
+                      getText(activeCert.courseTitle, language)
+                      ? ` — ${getText(activeCert.lessonTitle, language)}`
+                      : ""}
                   </p>
                   <p className="text-sm font-semibold text-emerald-700 tabular-nums">
                     {getText(activeCert.categoryTitle, language)} ·{" "}
-                    {copy.certificateScoreText}: {activeCert.scorePercent}%
+                    {copy.gradeScoreLabel}:{" "}
+                    {activeCert.gradeLabel || `${activeCert.scorePercent}%`}
                   </p>
                 </div>
 
-                <div className="pt-4 border-t border-slate-200 flex flex-wrap items-center justify-between gap-3 text-xs font-mono text-slate-600">
+                <div className="pt-4 border-t border-slate-200 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs font-mono text-slate-600">
                   <span className="tabular-nums">
                     {copy.certificateIssuedOn}: {activeCert.issuedAt}
                   </span>
+
+                  <OfficialSealSvg
+                    scoreLabel={
+                      activeCert.gradeLabel || `${activeCert.scorePercent}%`
+                    }
+                  />
+
                   <span className="tabular-nums">
                     {copy.certificateIdLabel}: {activeCert.verificationCode}
                   </span>
@@ -221,11 +472,11 @@ export function CertificatesView({
               <div className="no-print flex flex-col sm:flex-row items-stretch sm:items-center justify-end gap-3">
                 <button
                   type="button"
-                  onClick={() => downloadCertificatePng(activeCert, language)}
+                  onClick={() => handleDownloadAndPrint(activeCert)}
                   className="inline-flex items-center justify-center gap-2 min-h-[48px] px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-sm transition-colors"
                 >
                   <Download className="w-4 h-4" aria-hidden="true" />
-                  <span>{copy.downloadPngBtn}</span>
+                  <span>{copy.downloadPrintDiplomaBtn}</span>
                 </button>
                 <button
                   type="button"
@@ -263,14 +514,20 @@ export function CertificatesView({
                 >
                   <div className="space-y-1.5">
                     <p className="text-xs font-semibold text-emerald-700 tabular-nums">
-                      {cert.issuedAt} · {cert.scorePercent}%
+                      {cert.issuedAt} ·{" "}
+                      {cert.gradeLabel || `${cert.scorePercent}%`}
                     </p>
                     <h3 className="text-lg font-bold text-[#0f2942]">
-                      {cert.studentName}
+                      {sanitizeDisplayName(cert.studentName) || "Student"}
                     </h3>
+                    {cert.fatherName && (
+                      <p className="text-xs font-medium text-slate-500">
+                        {copy.fatherNameDisplayPrefix}:{" "}
+                        {sanitizeDisplayName(cert.fatherName)}
+                      </p>
+                    )}
                     <p className="text-sm font-medium text-slate-700">
-                      {getText(cert.courseTitle, language)} —{" "}
-                      {getText(cert.lessonTitle, language)}
+                      {getText(cert.courseTitle, language)}
                     </p>
                     <p className="text-xs font-mono text-slate-500">
                       {cert.verificationCode}

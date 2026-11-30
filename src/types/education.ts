@@ -86,6 +86,7 @@ export interface Course {
   subjectTag: LocalizedText;
   title: LocalizedText;
   description: LocalizedText;
+  syllabusOutline?: string[];
   lessons: Lesson[];
 }
 
@@ -108,6 +109,9 @@ export interface OfflineSavedLesson {
 export interface CertificateRecord {
   id: string;
   studentName: string;
+  fatherName?: string;
+  gradeLabel?: string;
+  certificateType?: "diploma" | "lesson";
   lessonId: string;
   courseTitle: LocalizedText;
   lessonTitle: LocalizedText;
@@ -115,6 +119,19 @@ export interface CertificateRecord {
   scorePercent: number;
   issuedAt: string;
   verificationCode: string;
+}
+
+export interface UploadedBookRecord {
+  id: string;
+  title: string;
+  subjectTag: string;
+  educationLevel: Exclude<EducationLevel, "all">;
+  sourceType: "file" | "pasted";
+  fileName?: string;
+  content: string;
+  charCount: number;
+  addedAt: string;
+  courseId: string;
 }
 
 export interface TutorMessage {

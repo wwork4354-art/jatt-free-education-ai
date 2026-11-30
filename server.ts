@@ -27,6 +27,47 @@ function getAiClient(): GoogleGenAI | null {
   });
 }
 
+function isTransientAiError(err: unknown): boolean {
+  const msg = err instanceof Error ? err.message : String(err ?? "");
+  return /\b(429|503|UNAVAILABLE|RESOURCE_EXHAUSTED|high demand|overloaded|temporarily)\b/i.test(
+    msg
+  );
+}
+
+function formatFriendlyAiError(err: unknown, fallback: string): string {
+  const raw = err instanceof Error ? err.message : String(err ?? "");
+  if (/\b(503|UNAVAILABLE|high demand|overloaded)\b/i.test(raw)) {
+    return "AI Teacher server is busy right now. Please tap again in a few seconds.";
+  }
+  if (/\b(429|RESOURCE_EXHAUSTED|quota)\b/i.test(raw)) {
+    return "Too many AI requests right now. Please wait a moment and try again.";
+  }
+  if (raw.startsWith("{")) {
+    return fallback;
+  }
+  return raw || fallback;
+}
+
+async function generateWithBackoff<T>(
+  fn: (modelName: string) => Promise<T>,
+  primaryModel = "gemini-4-hydrogen",
+  fallbackModel = "gemini-3.1-flash-lite"
+): Promise<T> {
+  try {
+    const primaryPromise = fn(primaryModel);
+    const timeoutPromise = new Promise<never>((_, reject) =>
+      setTimeout(() => reject(new Error("PRIMARY_TIMEOUT")), 10_000)
+    );
+    return await Promise.race([primaryPromise, timeoutPromise]);
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : String(err ?? "");
+    if (msg === "PRIMARY_TIMEOUT" || isTransientAiError(err)) {
+      return await fn(fallbackModel);
+    }
+    throw err;
+  }
+}
+
 function buildLanguageInstruction(
   language: string | undefined,
   languageName: string | undefined,
@@ -44,16 +85,165 @@ function buildLanguageInstruction(
   return "Respond in clear, simple English suitable for learners. If the student asks in another language, match their language naturally.";
 }
 
+const CONTROL_CHARS_RE = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g;
+const SCRIPT_BLOCK_RE = /<script\b[\s\S]*?>[\s\S]*?<\/script>/gi;
+const EVENT_HANDLER_RE = /\bon[a-z]+\s*=/gi;
+const DANGEROUS_PROTO_RE = /(?:javascript|vbscript)\s*:|data\s*:\s*(?:text\/html|application\/)/gi;
+
+function sanitizeServerText(raw: unknown, maxLength: number): string {
+  if (typeof raw !== "string") return "";
+  return raw
+    .replace(CONTROL_CHARS_RE, "")
+    .replace(SCRIPT_BLOCK_RE, " ")
+    .replace(EVENT_HANDLER_RE, " ")
+    .replace(DANGEROUS_PROTO_RE, " ")
+    .replace(/<[^>]*>/g, " ")
+    .replace(/[<>]/g, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, maxLength);
+}
+
+const RATE_WINDOW_MS = 60_000;
+const RATE_MAX_AI_REQUESTS = 20;
+const ipRateMap = new Map<string, number[]>();
+
+function getClientIp(req: express.Request): string {
+  const fwd = req.headers["x-forwarded-for"];
+  if (typeof fwd === "string" && fwd.length > 0) {
+    return fwd.split(",")[0].trim();
+  }
+  return req.ip || req.socket.remoteAddress || "unknown";
+}
+
+function aiRateLimiter(
+  req: express.Request,
+  res: express.Response,
+  next: express.NextFunction
+): void {
+  const ip = getClientIp(req);
+  const now = Date.now();
+  const cutoff = now - RATE_WINDOW_MS;
+
+  if (ipRateMap.size > 1000) {
+    for (const [key, list] of ipRateMap.entries()) {
+      const fresh = list.filter((ts) => ts > cutoff);
+      if (fresh.length === 0) ipRateMap.delete(key);
+      else ipRateMap.set(key, fresh);
+    }
+  }
+
+  const hits = (ipRateMap.get(ip) ?? []).filter((ts) => ts > cutoff);
+  if (hits.length >= RATE_MAX_AI_REQUESTS) {
+    const retrySec = Math.max(
+      1,
+      Math.ceil((hits[0] + RATE_WINDOW_MS - now) / 1000)
+    );
+    res.setHeader("Retry-After", String(retrySec));
+    res.status(429).json({
+      error: `Too many requests. Please wait ${retrySec} seconds and try again.`,
+    });
+    return;
+  }
+
+  hits.push(now);
+  ipRateMap.set(ip, hits);
+  next();
+}
+
 async function startServer() {
   const app = express();
   const httpServer = http.createServer(app);
-  app.use(express.json({ limit: "1mb" }));
+  app.disable("x-powered-by");
+
+  app.use((_req, res, next) => {
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
+    res.setHeader("Permissions-Policy", "camera=(), geolocation=()");
+    res.setHeader(
+      "Content-Security-Policy",
+      "frame-ancestors 'self' https://aistudio.google.com https://*.aistudio.google.com https://*.googleusercontent.com https://*.run.app"
+    );
+    next();
+  });
 
   app.get("/api/health", (_req, res) => {
     res.json({ ok: true });
   });
 
-  app.post("/api/tutor", async (req, res) => {
+  // Route-scoped 5mb limit strictly for PDF base64 extraction (<=3.5MB file)
+  app.post(
+    "/api/extract-pdf-text",
+    express.json({ limit: "5mb" }),
+    aiRateLimiter,
+    async (req, res) => {
+      try {
+        const { fileName, pdfBase64 } = req.body as {
+          fileName?: string;
+          pdfBase64?: string;
+        };
+
+        if (
+          typeof pdfBase64 !== "string" ||
+          pdfBase64.length < 20 ||
+          pdfBase64.length > 5_000_000 ||
+          !/^[A-Za-z0-9+/=\s]+$/.test(pdfBase64)
+        ) {
+          res.status(400).json({ error: "Invalid PDF file payload." });
+          return;
+        }
+
+        const ai = getAiClient();
+        if (!ai) {
+          res.status(503).json({
+            error:
+              "PDF text extraction requires GEMINI_API_KEY in Settings > Secrets, or paste text directly.",
+          });
+          return;
+        }
+
+        const cleanName = sanitizeServerText(fileName, 100) || "Govt Book";
+        const response = await ai.models.generateContent({
+          model: "gemini-4-hydrogen",
+          contents: [
+            {
+              inlineData: {
+                mimeType: "application/pdf",
+                data: pdfBase64.replace(/\s+/g, ""),
+              },
+            },
+            {
+              text: `Extract all educational chapters, headings, key concepts, formulas, definitions, and study notes cleanly from this syllabus/textbook PDF ("${cleanName}") in plain readable text without HTML tags.`,
+            },
+          ],
+          config: {
+            thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+          },
+        });
+
+        const extracted = sanitizeServerText(response.text, 20_000);
+        if (!extracted) {
+          res.status(422).json({
+            error:
+              "Could not read text from this PDF. Please paste the syllabus text directly.",
+          });
+          return;
+        }
+
+        res.json({ text: extracted });
+      } catch (err: unknown) {
+        console.error("PDF extract error:", err);
+        res.status(500).json({
+          error:
+            "Could not extract text from PDF right now. You can paste the chapter text directly.",
+        });
+      }
+    }
+  );
+
+  app.use(express.json({ limit: "256kb" }));
+
+  app.post("/api/tutor", aiRateLimiter, async (req, res) => {
     try {
       const {
         question,
@@ -61,6 +251,7 @@ async function startServer() {
         languageName,
         nativeLanguageName,
         lessonContext,
+        bookExcerpt,
         history,
       } = req.body as {
         question?: string;
@@ -68,13 +259,21 @@ async function startServer() {
         languageName?: string;
         nativeLanguageName?: string;
         lessonContext?: string;
+        bookExcerpt?: string;
         history?: Array<{ role: "user" | "assistant"; text: string }>;
       };
 
-      if (!question || typeof question !== "string" || !question.trim()) {
-        res.status(400).json({ error: "Please enter a study question." });
+      const cleanQuestion = sanitizeServerText(question, 450);
+      if (!cleanQuestion) {
+        res.status(400).json({ error: "Please enter a valid study question." });
         return;
       }
+
+      const cleanContext = sanitizeServerText(lessonContext, 200);
+      const cleanBookExcerpt = sanitizeServerText(bookExcerpt, 3500);
+      const cleanLang = sanitizeServerText(language, 16);
+      const cleanLangName = sanitizeServerText(languageName, 60);
+      const cleanNativeLangName = sanitizeServerText(nativeLanguageName, 60);
 
       const ai = getAiClient();
       if (!ai) {
@@ -86,9 +285,9 @@ async function startServer() {
       }
 
       const languageRule = buildLanguageInstruction(
-        language,
-        languageName,
-        nativeLanguageName
+        cleanLang,
+        cleanLangName,
+        cleanNativeLangName
       );
 
       const systemInstruction = [
@@ -99,7 +298,10 @@ async function startServer() {
         "- Use numbered steps for math, code, law, science, or research questions.",
         "- Give one short relatable real-life example.",
         "- Keep the total response concise (under 220 words) so it loads fast and reads clearly on small screens or via Text-to-Speech.",
-        lessonContext ? `Current lesson context: ${lessonContext}` : "",
+        cleanContext ? `Current lesson context: ${cleanContext}` : "",
+        cleanBookExcerpt
+          ? `Student's Uploaded Govt Book / Syllabus Content (prioritize teaching directly from this):\n${cleanBookExcerpt}`
+          : "",
       ]
         .filter(Boolean)
         .join("\n");
@@ -107,16 +309,18 @@ async function startServer() {
       const recentHistory = Array.isArray(history)
         ? history
             .slice(-6)
-            .map(
-              (m) =>
-                `${m.role === "user" ? "Student" : "Teacher"}: ${m.text}`
-            )
+            .map((m) => {
+              const roleLabel = m?.role === "user" ? "Student" : "Teacher";
+              const msgText = sanitizeServerText(m?.text, 350);
+              return msgText ? `${roleLabel}: ${msgText}` : "";
+            })
+            .filter(Boolean)
             .join("\n")
         : "";
 
       const prompt = recentHistory
-        ? `Previous conversation:\n${recentHistory}\n\nStudent's new question: ${question.trim()}`
-        : question.trim();
+        ? `Previous conversation:\n${recentHistory}\n\nStudent's new question: ${cleanQuestion}`
+        : cleanQuestion;
 
       const response = await ai.models.generateContent({
         model: "gemini-4-hydrogen",
@@ -144,7 +348,7 @@ async function startServer() {
     }
   });
 
-  app.post("/api/generate-blackboard", async (req, res) => {
+  app.post("/api/generate-blackboard", aiRateLimiter, async (req, res) => {
     try {
       const {
         topic,
@@ -160,10 +364,16 @@ async function startServer() {
         nativeLanguageName?: string;
       };
 
-      if (!topic || typeof topic !== "string" || !topic.trim()) {
-        res.status(400).json({ error: "Please provide a topic for the board." });
+      const cleanTopic = sanitizeServerText(topic, 150);
+      if (!cleanTopic) {
+        res.status(400).json({ error: "Please provide a valid topic for the board." });
         return;
       }
+
+      const cleanContext = sanitizeServerText(contextText, 700);
+      const cleanLang = sanitizeServerText(language, 16);
+      const cleanLangName = sanitizeServerText(languageName, 60);
+      const cleanNativeLangName = sanitizeServerText(nativeLanguageName, 60);
 
       const ai = getAiClient();
       if (!ai) {
@@ -175,9 +385,9 @@ async function startServer() {
       }
 
       const languageRule = buildLanguageInstruction(
-        language,
-        languageName,
-        nativeLanguageName
+        cleanLang,
+        cleanLangName,
+        cleanNativeLangName
       );
 
       const systemInstruction = [
@@ -193,9 +403,9 @@ async function startServer() {
         "- narration: 1 to 2 warm, crystal-clear spoken sentences that the Text-to-Speech teacher will read aloud while showing this step.",
       ].join("\n");
 
-      const prompt = contextText
-        ? `Topic: ${topic.trim()}\nReference context:\n${contextText.slice(0, 800)}`
-        : `Topic: ${topic.trim()}`;
+      const prompt = cleanContext
+        ? `Topic: ${cleanTopic}\nReference context:\n${cleanContext}`
+        : `Topic: ${cleanTopic}`;
 
       const response = await ai.models.generateContent({
         model: "gemini-4-hydrogen",
@@ -258,7 +468,13 @@ async function startServer() {
     }
   });
 
-  app.post("/api/generate-course", async (req, res) => {
+  function isBoardCurriculumQuery(topic: string): boolean {
+    return /\b(board|punjab|pctb|federal|fbise|sindh|stbb|biek|kpk|kptbb|balochistan|btbb|ajk|cbse|ncert|icse|matric|fsc|ics|icom|class\s*\d+|grade\s*\d+|9th|10th|11th|12th|o[\s-]*level|a[\s-]*level|igcse|gcse|cambridge|syllabus|curriculum|textbook|book|css|pms|mdcat|ecat|neet|jee)\b/i.test(
+      topic
+    );
+  }
+
+  app.post("/api/generate-course", aiRateLimiter, async (req, res) => {
     try {
       const {
         topic,
@@ -274,10 +490,16 @@ async function startServer() {
         nativeLanguageName?: string;
       };
 
-      if (!topic || typeof topic !== "string" || !topic.trim()) {
-        res.status(400).json({ error: "Please enter a course or topic name." });
+      const cleanTopic = sanitizeServerText(topic, 150);
+      if (!cleanTopic) {
+        res.status(400).json({ error: "Please enter a valid course or topic name." });
         return;
       }
+
+      const cleanLevel = sanitizeServerText(educationLevel, 30) || "all";
+      const cleanLang = sanitizeServerText(language, 16);
+      const cleanLangName = sanitizeServerText(languageName, 60);
+      const cleanNativeLangName = sanitizeServerText(nativeLanguageName, 60);
 
       const ai = getAiClient();
       if (!ai) {
@@ -299,27 +521,502 @@ async function startServer() {
       };
 
       const levelGuidance =
-        levelLabels[educationLevel ?? "all"] ?? levelLabels.all;
+        levelLabels[cleanLevel] ?? levelLabels.all;
       const languageRule = buildLanguageInstruction(
-        language,
-        languageName,
-        nativeLanguageName
+        cleanLang,
+        cleanLangName,
+        cleanNativeLangName
       );
+
+      const isBoardQuery = isBoardCurriculumQuery(cleanTopic);
+      let groundedBoardOutline = "";
+
+      if (isBoardQuery) {
+        try {
+          const searchPromise = ai.models.generateContent({
+            model: "gemini-4-hydrogen",
+            contents: `Find the latest official 2025/2026 chapter-by-chapter textbook table of contents, unit titles, key SLOs, and board exam MCQ/numerical pattern for: "${cleanTopic}". Return a concise plain-text chapter list.`,
+            config: {
+              tools: [{ googleSearch: {} }],
+              thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+            },
+          });
+          const timeoutPromise = new Promise<null>((resolve) =>
+            setTimeout(() => resolve(null), 2500)
+          );
+          const groundedRes = await Promise.race([searchPromise, timeoutPromise]);
+          if (groundedRes && groundedRes.text) {
+            groundedBoardOutline = sanitizeServerText(groundedRes.text, 2200);
+          }
+        } catch {
+          // Graceful fallback to Gemini's built-in curriculum knowledge
+        }
+      }
 
       const systemInstruction = [
         "You are an expert curriculum designer for a lightweight global mobile education app.",
         languageRule,
         `Target Education Level: ${levelGuidance}.`,
-        "Design a structured mini-course with 2 progressive Modules and 2 Lessons per module (4 lessons total).",
-        "Keep every lesson note practical, clear, and concise so it saves cleanly on low-end phones and works well offline.",
-        "For each lesson, also create 4 blackboardSlides (stepNumber, title, visualType: 'formula'|'diagram'|'code'|'steps', boardLines, diagramNodes, narration) for step-by-step animated teaching.",
-        "For youtubeSearchQuery, write a short search query string (4-7 words) that finds a high-quality lecture for that exact lesson on YouTube.",
-        "For every lesson, generate 4 accurate multiple-choice quiz questions with 4 options each and a 1-sentence explanation.",
+        isBoardQuery
+          ? [
+              "BOARD & TEXTBOOK SYLLABUS MODE:",
+              "- Automatically provide the latest official chapter-by-chapter textbook outline in syllabusOutline (list all official chapters 1..N for the requested board/country curriculum such as Punjab/PCTB, Federal/FBISE, Sindh/STBB, KPK, Balochistan, CBSE/NCERT, or Cambridge O/A-Level).",
+              "- Build 2 progressive Chapter Modules with 2 Lessons per module (4 detailed chapter lessons covering the core chapters) so it loads fast on 2GB RAM phones.",
+              "- Include concise, easy-to-read textbook notes, a board-style solved numerical/worked example, 3 concise blackboardSlides per lesson, and 3 board-pattern MCQ questions per lesson.",
+            ].join("\n")
+          : "Design a structured mini-course with 2 progressive Modules and 2 Lessons per module (4 lessons total) and list the chapter/unit sequence in syllabusOutline.",
+        "Keep every lesson note practical, clear, and concise so it saves cleanly on low-end 2GB RAM phones and works well offline.",
+        "For each lesson, also create 3 blackboardSlides (stepNumber, title, visualType: 'formula'|'diagram'|'code'|'steps', boardLines, diagramNodes, narration) for step-by-step animated teaching.",
+        "For youtubeSearchQuery, write a short search query string (4-7 words) that finds a high-quality lecture for that exact lesson/board chapter on YouTube.",
+        "For every lesson, generate 3 accurate multiple-choice quiz questions with 4 options each and a 1-sentence explanation.",
+      ].join("\n");
+
+      const prompt = groundedBoardOutline
+        ? `Create a complete official chapter-by-chapter syllabus, easy-to-read textbook notes, blackboardSlides, YouTube search queries, and board-pattern MCQ quizzes for: "${cleanTopic}".\n\nLatest Board Syllabus Reference:\n${groundedBoardOutline}`
+        : `Create a complete structured syllabus, lesson notes, blackboardSlides, YouTube search queries, and MCQ quizzes for the topic: "${cleanTopic}".`;
+
+      const response = await generateWithBackoff((modelName) =>
+        ai.models.generateContent({
+          model: modelName,
+          contents: prompt,
+          config: {
+            systemInstruction,
+            ...(modelName === "gemini-4-hydrogen"
+              ? { thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } }
+              : {}),
+            responseMimeType: "application/json",
+            responseSchema: {
+              type: Type.OBJECT,
+              properties: {
+                courseTitle: { type: Type.STRING },
+                subjectTag: { type: Type.STRING },
+                description: { type: Type.STRING },
+                categoryType: {
+                  type: Type.STRING,
+                  description:
+                    "Pick closest fit among: school, english, coding, skills",
+                },
+                syllabusOutline: {
+                  type: Type.ARRAY,
+                  items: { type: Type.STRING },
+                  description:
+                    "Complete official chapter-by-chapter textbook outline (e.g. Chapter 1: ..., Chapter 2: ...)",
+                },
+                modules: {
+                  type: Type.ARRAY,
+                  items: {
+                    type: Type.OBJECT,
+                    properties: {
+                      moduleTitle: { type: Type.STRING },
+                      lessons: {
+                        type: Type.ARRAY,
+                        items: {
+                          type: Type.OBJECT,
+                          properties: {
+                            title: { type: Type.STRING },
+                            summary: { type: Type.STRING },
+                            durationMin: { type: Type.INTEGER },
+                            youtubeSearchQuery: { type: Type.STRING },
+                            overview: { type: Type.STRING },
+                            keyPoints: {
+                              type: Type.ARRAY,
+                              items: { type: Type.STRING },
+                            },
+                            exampleTitle: { type: Type.STRING },
+                            exampleBody: { type: Type.STRING },
+                            blackboardSlides: {
+                              type: Type.ARRAY,
+                              items: {
+                                type: Type.OBJECT,
+                                properties: {
+                                  stepNumber: { type: Type.INTEGER },
+                                  title: { type: Type.STRING },
+                                  visualType: { type: Type.STRING },
+                                  boardLines: {
+                                    type: Type.ARRAY,
+                                    items: { type: Type.STRING },
+                                  },
+                                  diagramNodes: {
+                                    type: Type.ARRAY,
+                                    items: { type: Type.STRING },
+                                  },
+                                  narration: { type: Type.STRING },
+                                },
+                                required: [
+                                  "stepNumber",
+                                  "title",
+                                  "visualType",
+                                  "boardLines",
+                                  "narration",
+                                ],
+                              },
+                            },
+                            quiz: {
+                              type: Type.ARRAY,
+                              items: {
+                                type: Type.OBJECT,
+                                properties: {
+                                  question: { type: Type.STRING },
+                                  options: {
+                                    type: Type.ARRAY,
+                                    items: { type: Type.STRING },
+                                  },
+                                  correctIndex: { type: Type.INTEGER },
+                                  explanation: { type: Type.STRING },
+                                },
+                                required: [
+                                  "question",
+                                  "options",
+                                  "correctIndex",
+                                  "explanation",
+                                ],
+                              },
+                            },
+                          },
+                          required: [
+                            "title",
+                            "summary",
+                            "durationMin",
+                            "youtubeSearchQuery",
+                            "overview",
+                            "keyPoints",
+                            "exampleTitle",
+                            "exampleBody",
+                            "blackboardSlides",
+                            "quiz",
+                          ],
+                        },
+                      },
+                    },
+                    required: ["moduleTitle", "lessons"],
+                  },
+                },
+              },
+              required: [
+                "courseTitle",
+                "subjectTag",
+                "description",
+                "categoryType",
+                "modules",
+              ],
+            },
+          },
+        })
+      );
+
+      const rawJson = (response.text ?? "{}").trim();
+      const parsed = JSON.parse(rawJson);
+
+      if (!parsed || !Array.isArray(parsed.modules) || parsed.modules.length === 0) {
+        res.status(502).json({
+          error: "Could not structure this course. Please try another topic.",
+        });
+        return;
+      }
+
+      res.json({ course: parsed });
+    } catch (err: unknown) {
+      console.error("Course generation error:", err);
+      const status = isTransientAiError(err) ? 503 : 500;
+      const message = formatFriendlyAiError(
+        err,
+        "Failed to generate course syllabus."
+      );
+      res.status(status).json({ error: message });
+    }
+  });
+
+  app.post("/api/generate-language-pack", aiRateLimiter, async (req, res) => {
+    try {
+      const {
+        targetCode,
+        targetName,
+        targetNativeName,
+        speechCode,
+        isRtl,
+        uiLanguageName,
+      } = req.body as {
+        targetCode?: string;
+        targetName?: string;
+        targetNativeName?: string;
+        speechCode?: string;
+        isRtl?: boolean;
+        uiLanguageName?: string;
+      };
+
+      const cleanTargetName = sanitizeServerText(targetName, 60);
+      if (!cleanTargetName) {
+        res.status(400).json({ error: "Please select a valid target language." });
+        return;
+      }
+
+      const cleanTargetCode = sanitizeServerText(targetCode, 16);
+      const cleanTargetNative =
+        sanitizeServerText(targetNativeName, 60) || cleanTargetName;
+      const cleanSpeechCode = sanitizeServerText(speechCode, 20) || "en-US";
+      const cleanUiLangName = sanitizeServerText(uiLanguageName, 60) || "English";
+
+      const ai = getAiClient();
+      if (!ai) {
+        res.status(503).json({
+          error:
+            "AI Language Pack Generator requires GEMINI_API_KEY in Settings > Secrets.",
+        });
+        return;
+      }
+
+      const systemInstruction = [
+        "You are an expert language teacher building a lightweight mobile-first Beginner-to-Fluent language course.",
+        `Target Language to teach: ${cleanTargetName} (${cleanTargetNative}).`,
+        `Student's explanation language: ${cleanUiLangName}.`,
+        "Create 4 progressive levels: beginner, elementary, intermediate, fluent.",
+        "Also include alphabetBasics: 5 key letters, vowels, or tones for beginners (each with symbol, sound, sample).",
+        "For each level include:",
+        "- level ('beginner'|'elementary'|'intermediate'|'fluent')",
+        "- title (3-5 word topic title)",
+        "- goal (1 short sentence goal)",
+        "- phrases: 4 daily useful sentences in the target language, each with:",
+        "  * native: natural sentence in the target language's native script",
+        "  * transliteration: easy-to-read Latin pronunciation guide",
+        "  * meaning: clear meaning in English (and student's UI language)",
+        "  * contextTip: 1 crisp usage/pronunciation tip",
+        "- quiz: 3 speaking & listening practice quiz items, each with:",
+        "  * prompt: short question prompt",
+        "  * targetPhrase: exact target language sentence from this level",
+        "  * transliteration: pronunciation guide",
+        "  * options: 4 short options (with 1 exact correct option)",
+        "  * correctIndex: integer 0..3",
+      ].join("\n");
+
+      const levelSchema = {
+        type: Type.OBJECT,
+        properties: {
+          title: { type: Type.STRING },
+          goal: { type: Type.STRING },
+          phrases: {
+            type: Type.ARRAY,
+            items: {
+              type: Type.OBJECT,
+              properties: {
+                native: { type: Type.STRING },
+                transliteration: { type: Type.STRING },
+                meaning: { type: Type.STRING },
+                contextTip: { type: Type.STRING },
+              },
+              required: ["native", "transliteration", "meaning", "contextTip"],
+            },
+          },
+          quiz: {
+            type: Type.ARRAY,
+            items: {
+              type: Type.OBJECT,
+              properties: {
+                prompt: { type: Type.STRING },
+                targetPhrase: { type: Type.STRING },
+                transliteration: { type: Type.STRING },
+                options: {
+                  type: Type.ARRAY,
+                  items: { type: Type.STRING },
+                },
+                correctIndex: { type: Type.INTEGER },
+              },
+              required: [
+                "prompt",
+                "targetPhrase",
+                "transliteration",
+                "options",
+                "correctIndex",
+              ],
+            },
+          },
+        },
+        required: ["title", "goal", "phrases", "quiz"],
+      };
+
+      const response = await ai.models.generateContent({
+        model: "gemini-4-hydrogen",
+        contents: `Generate a complete Beginner to Fluent language learning pack for ${cleanTargetName}.`,
+        config: {
+          systemInstruction,
+          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+          responseMimeType: "application/json",
+          responseSchema: {
+            type: Type.OBJECT,
+            properties: {
+              scriptNote: { type: Type.STRING },
+              alphabetBasics: {
+                type: Type.ARRAY,
+                items: {
+                  type: Type.OBJECT,
+                  properties: {
+                    symbol: { type: Type.STRING },
+                    sound: { type: Type.STRING },
+                    sample: { type: Type.STRING },
+                  },
+                  required: ["symbol", "sound", "sample"],
+                },
+              },
+              beginner: levelSchema,
+              elementary: levelSchema,
+              intermediate: levelSchema,
+              fluent: levelSchema,
+            },
+            required: [
+              "scriptNote",
+              "alphabetBasics",
+              "beginner",
+              "elementary",
+              "intermediate",
+              "fluent",
+            ],
+          },
+        },
+      });
+
+      const raw = (response.text ?? "{}").trim();
+      const parsed = JSON.parse(raw);
+      const code = cleanTargetCode || cleanTargetName.toLowerCase().slice(0, 4);
+
+      const normalizeLevel = (
+        lvl: "beginner" | "elementary" | "intermediate" | "fluent",
+        obj: {
+          title?: string;
+          goal?: string;
+          phrases?: Array<{
+            native: string;
+            transliteration: string;
+            meaning: string;
+            contextTip: string;
+          }>;
+          quiz?: Array<{
+            prompt: string;
+            targetPhrase: string;
+            transliteration: string;
+            options: string[];
+            correctIndex: number;
+          }>;
+        }
+      ) => ({
+        level: lvl,
+        title: obj?.title || lvl,
+        goal: obj?.goal || "",
+        phrases: Array.isArray(obj?.phrases)
+          ? obj.phrases.slice(0, 4).map((p, idx) => ({
+              id: `${code}-${lvl}-p${idx}`,
+              native: p.native,
+              transliteration: p.transliteration,
+              meaning: p.meaning,
+              contextTip: p.contextTip,
+            }))
+          : [],
+        quiz: Array.isArray(obj?.quiz)
+          ? obj.quiz.slice(0, 3).map((q, idx) => ({
+              id: `${code}-${lvl}-q${idx}`,
+              prompt: q.prompt,
+              targetPhrase: q.targetPhrase,
+              transliteration: q.transliteration,
+              options: Array.isArray(q.options) ? q.options.slice(0, 4) : [],
+              correctIndex:
+                typeof q.correctIndex === "number" &&
+                q.correctIndex >= 0 &&
+                q.correctIndex < 4
+                  ? q.correctIndex
+                  : 0,
+            }))
+          : [],
+      });
+
+      const pack = {
+        code,
+        name: cleanTargetName,
+        nativeName: cleanTargetNative,
+        speechCode: cleanSpeechCode,
+        isRtl: Boolean(isRtl),
+        scriptNote:
+          parsed.scriptNote || `${cleanTargetName} step-by-step practice`,
+        isAiGenerated: true,
+        alphabetBasics: Array.isArray(parsed.alphabetBasics)
+          ? parsed.alphabetBasics.slice(0, 6)
+          : [],
+        levels: {
+          beginner: normalizeLevel("beginner", parsed.beginner),
+          elementary: normalizeLevel("elementary", parsed.elementary),
+          intermediate: normalizeLevel("intermediate", parsed.intermediate),
+          fluent: normalizeLevel("fluent", parsed.fluent),
+        },
+      };
+
+      res.json({ pack });
+    } catch (err: unknown) {
+      console.error("Language pack generation error:", err);
+      const message =
+        err instanceof Error
+          ? err.message
+          : "Failed to generate language learning pack.";
+      res.status(500).json({ error: message });
+    }
+  });
+
+  app.post("/api/generate-course-from-book", aiRateLimiter, async (req, res) => {
+    try {
+      const {
+        title,
+        bookText,
+        educationLevel,
+        language,
+        languageName,
+        nativeLanguageName,
+      } = req.body as {
+        title?: string;
+        bookText?: string;
+        educationLevel?: string;
+        language?: string;
+        languageName?: string;
+        nativeLanguageName?: string;
+      };
+
+      const cleanTitle = sanitizeServerText(title, 140);
+      const cleanBookText = sanitizeServerText(bookText, 12_000);
+      if (!cleanTitle || cleanBookText.length < 25) {
+        res.status(400).json({
+          error: "Please provide both a book title and textbook/syllabus content.",
+        });
+        return;
+      }
+
+      const cleanLevel = sanitizeServerText(educationLevel, 30) || "school";
+      const cleanLang = sanitizeServerText(language, 16);
+      const cleanLangName = sanitizeServerText(languageName, 60);
+      const cleanNativeLangName = sanitizeServerText(nativeLanguageName, 60);
+
+      const ai = getAiClient();
+      if (!ai) {
+        res.status(503).json({
+          error:
+            "AI Book Course Generator requires GEMINI_API_KEY in Settings > Secrets.",
+        });
+        return;
+      }
+
+      const languageRule = buildLanguageInstruction(
+        cleanLang,
+        cleanLangName,
+        cleanNativeLangName
+      );
+
+      const systemInstruction = [
+        "You are an expert curriculum builder converting a student's uploaded Government Syllabus or Textbook notes into a structured mobile course.",
+        languageRule,
+        `Education Level: ${cleanLevel}.`,
+        "Strictly base all lessons, notes, visual blackboard steps, and MCQ quizzes on the uploaded textbook/syllabus content provided below.",
+        "Design 2 progressive Modules and 2 Lessons per module (4 lessons total).",
+        "For each lesson, create 4 blackboardSlides (stepNumber, title, visualType: 'formula'|'diagram'|'code'|'steps', boardLines, diagramNodes, narration).",
+        "For each lesson, generate 4 accurate MCQ questions (question, options[4], correctIndex, explanation) directly testing the uploaded syllabus/book content.",
       ].join("\n");
 
       const response = await ai.models.generateContent({
         model: "gemini-4-hydrogen",
-        contents: `Create a complete structured syllabus, lesson notes, blackboardSlides, YouTube search queries, and MCQ quizzes for the topic: "${topic.trim()}".`,
+        contents: `Book/Syllabus Title: "${cleanTitle}"\n\nUploaded Content:\n${cleanBookText}`,
         config: {
           systemInstruction,
           thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
@@ -330,11 +1027,7 @@ async function startServer() {
               courseTitle: { type: Type.STRING },
               subjectTag: { type: Type.STRING },
               description: { type: Type.STRING },
-              categoryType: {
-                type: Type.STRING,
-                description:
-                  "Pick closest fit among: school, english, coding, skills",
-              },
+              categoryType: { type: Type.STRING },
               modules: {
                 type: Type.ARRAY,
                 items: {
@@ -438,246 +1131,18 @@ async function startServer() {
 
       const rawJson = (response.text ?? "{}").trim();
       const parsed = JSON.parse(rawJson);
-
       if (!parsed || !Array.isArray(parsed.modules) || parsed.modules.length === 0) {
         res.status(502).json({
-          error: "Could not structure this course. Please try another topic.",
+          error: "Could not structure lessons from uploaded book.",
         });
         return;
       }
-
       res.json({ course: parsed });
     } catch (err: unknown) {
-      console.error("Course generation error:", err);
-      const message =
-        err instanceof Error
-          ? err.message
-          : "Failed to generate course syllabus.";
-      res.status(500).json({ error: message });
-    }
-  });
-
-  app.post("/api/generate-language-pack", async (req, res) => {
-    try {
-      const {
-        targetCode,
-        targetName,
-        targetNativeName,
-        speechCode,
-        isRtl,
-        uiLanguageName,
-      } = req.body as {
-        targetCode?: string;
-        targetName?: string;
-        targetNativeName?: string;
-        speechCode?: string;
-        isRtl?: boolean;
-        uiLanguageName?: string;
-      };
-
-      if (!targetName || typeof targetName !== "string" || !targetName.trim()) {
-        res.status(400).json({ error: "Please select a target language." });
-        return;
-      }
-
-      const ai = getAiClient();
-      if (!ai) {
-        res.status(503).json({
-          error:
-            "AI Language Pack Generator requires GEMINI_API_KEY in Settings > Secrets.",
-        });
-        return;
-      }
-
-      const systemInstruction = [
-        "You are an expert language teacher building a lightweight mobile-first Beginner-to-Fluent language course.",
-        `Target Language to teach: ${targetName.trim()} (${targetNativeName ?? targetName.trim()}).`,
-        `Student's explanation language: ${uiLanguageName ?? "English"}.`,
-        "Create 4 progressive levels: beginner, elementary, intermediate, fluent.",
-        "Also include alphabetBasics: 5 key letters, vowels, or tones for beginners (each with symbol, sound, sample).",
-        "For each level include:",
-        "- level ('beginner'|'elementary'|'intermediate'|'fluent')",
-        "- title (3-5 word topic title)",
-        "- goal (1 short sentence goal)",
-        "- phrases: 4 daily useful sentences in the target language, each with:",
-        "  * native: natural sentence in the target language's native script",
-        "  * transliteration: easy-to-read Latin pronunciation guide",
-        "  * meaning: clear meaning in English (and student's UI language)",
-        "  * contextTip: 1 crisp usage/pronunciation tip",
-        "- quiz: 3 speaking & listening practice quiz items, each with:",
-        "  * prompt: short question prompt",
-        "  * targetPhrase: exact target language sentence from this level",
-        "  * transliteration: pronunciation guide",
-        "  * options: 4 short options (with 1 exact correct option)",
-        "  * correctIndex: integer 0..3",
-      ].join("\n");
-
-      const levelSchema = {
-        type: Type.OBJECT,
-        properties: {
-          title: { type: Type.STRING },
-          goal: { type: Type.STRING },
-          phrases: {
-            type: Type.ARRAY,
-            items: {
-              type: Type.OBJECT,
-              properties: {
-                native: { type: Type.STRING },
-                transliteration: { type: Type.STRING },
-                meaning: { type: Type.STRING },
-                contextTip: { type: Type.STRING },
-              },
-              required: ["native", "transliteration", "meaning", "contextTip"],
-            },
-          },
-          quiz: {
-            type: Type.ARRAY,
-            items: {
-              type: Type.OBJECT,
-              properties: {
-                prompt: { type: Type.STRING },
-                targetPhrase: { type: Type.STRING },
-                transliteration: { type: Type.STRING },
-                options: {
-                  type: Type.ARRAY,
-                  items: { type: Type.STRING },
-                },
-                correctIndex: { type: Type.INTEGER },
-              },
-              required: [
-                "prompt",
-                "targetPhrase",
-                "transliteration",
-                "options",
-                "correctIndex",
-              ],
-            },
-          },
-        },
-        required: ["title", "goal", "phrases", "quiz"],
-      };
-
-      const response = await ai.models.generateContent({
-        model: "gemini-4-hydrogen",
-        contents: `Generate a complete Beginner to Fluent language learning pack for ${targetName.trim()}.`,
-        config: {
-          systemInstruction,
-          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-          responseMimeType: "application/json",
-          responseSchema: {
-            type: Type.OBJECT,
-            properties: {
-              scriptNote: { type: Type.STRING },
-              alphabetBasics: {
-                type: Type.ARRAY,
-                items: {
-                  type: Type.OBJECT,
-                  properties: {
-                    symbol: { type: Type.STRING },
-                    sound: { type: Type.STRING },
-                    sample: { type: Type.STRING },
-                  },
-                  required: ["symbol", "sound", "sample"],
-                },
-              },
-              beginner: levelSchema,
-              elementary: levelSchema,
-              intermediate: levelSchema,
-              fluent: levelSchema,
-            },
-            required: [
-              "scriptNote",
-              "alphabetBasics",
-              "beginner",
-              "elementary",
-              "intermediate",
-              "fluent",
-            ],
-          },
-        },
+      console.error("Generate course from book error:", err);
+      res.status(500).json({
+        error: "Failed to build AI course from uploaded book.",
       });
-
-      const raw = (response.text ?? "{}").trim();
-      const parsed = JSON.parse(raw);
-      const code = targetCode || targetName.toLowerCase().slice(0, 4);
-
-      const normalizeLevel = (
-        lvl: "beginner" | "elementary" | "intermediate" | "fluent",
-        obj: {
-          title?: string;
-          goal?: string;
-          phrases?: Array<{
-            native: string;
-            transliteration: string;
-            meaning: string;
-            contextTip: string;
-          }>;
-          quiz?: Array<{
-            prompt: string;
-            targetPhrase: string;
-            transliteration: string;
-            options: string[];
-            correctIndex: number;
-          }>;
-        }
-      ) => ({
-        level: lvl,
-        title: obj?.title || lvl,
-        goal: obj?.goal || "",
-        phrases: Array.isArray(obj?.phrases)
-          ? obj.phrases.slice(0, 4).map((p, idx) => ({
-              id: `${code}-${lvl}-p${idx}`,
-              native: p.native,
-              transliteration: p.transliteration,
-              meaning: p.meaning,
-              contextTip: p.contextTip,
-            }))
-          : [],
-        quiz: Array.isArray(obj?.quiz)
-          ? obj.quiz.slice(0, 3).map((q, idx) => ({
-              id: `${code}-${lvl}-q${idx}`,
-              prompt: q.prompt,
-              targetPhrase: q.targetPhrase,
-              transliteration: q.transliteration,
-              options: Array.isArray(q.options) ? q.options.slice(0, 4) : [],
-              correctIndex:
-                typeof q.correctIndex === "number" &&
-                q.correctIndex >= 0 &&
-                q.correctIndex < 4
-                  ? q.correctIndex
-                  : 0,
-            }))
-          : [],
-      });
-
-      const pack = {
-        code,
-        name: targetName.trim(),
-        nativeName: targetNativeName || targetName.trim(),
-        speechCode: speechCode || "en-US",
-        isRtl: Boolean(isRtl),
-        scriptNote:
-          parsed.scriptNote || `${targetName.trim()} step-by-step practice`,
-        isAiGenerated: true,
-        alphabetBasics: Array.isArray(parsed.alphabetBasics)
-          ? parsed.alphabetBasics.slice(0, 6)
-          : [],
-        levels: {
-          beginner: normalizeLevel("beginner", parsed.beginner),
-          elementary: normalizeLevel("elementary", parsed.elementary),
-          intermediate: normalizeLevel("intermediate", parsed.intermediate),
-          fluent: normalizeLevel("fluent", parsed.fluent),
-        },
-      };
-
-      res.json({ pack });
-    } catch (err: unknown) {
-      console.error("Language pack generation error:", err);
-      const message =
-        err instanceof Error
-          ? err.message
-          : "Failed to generate language learning pack.";
-      res.status(500).json({ error: message });
     }
   });
 
@@ -700,7 +1165,9 @@ async function startServer() {
   }
 
   httpServer.listen(PORT, "0.0.0.0", () => {
-    console.log(`TaleemPocket server listening on http://0.0.0.0:${PORT}`);
+    console.log(
+      `Jatt Free Education AI server listening on http://0.0.0.0:${PORT}`
+    );
   });
 }
 

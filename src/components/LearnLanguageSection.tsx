@@ -32,6 +32,7 @@ import {
   saveCustomLanguagePacks,
   saveLanguageLevelCompleted,
 } from "../utils/storage";
+import { checkClientCooldown } from "../utils/security";
 
 interface SpeechRecognitionInstance {
   lang: string;
@@ -262,6 +263,12 @@ export function LearnLanguageSection({ language }: LearnLanguageSectionProps) {
 
     const meta = EXTRA_AI_LEARNABLE_LANGUAGES.find((l) => l.code === code);
     if (!meta) return;
+
+    const cooldown = checkClientCooldown("lang_pack", 4000, 5);
+    if (!cooldown.allowed) {
+      setPackError(`${copy.rateLimitWaitMsg} (${cooldown.waitSeconds}s)`);
+      return;
+    }
 
     setIsGeneratingPack(true);
     try {

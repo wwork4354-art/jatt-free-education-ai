@@ -30,6 +30,12 @@ import { getWorldLanguage } from "../data/languages";
 import { getLessonNotes, getQuizOptions, getText } from "../utils/localize";
 import { speakText, stopSpeaking } from "../utils/speech";
 import { getLessonBlackboardSlides } from "../utils/blackboardBuilder";
+import {
+  getSafeYouTubeEmbedUrl,
+  getSafeYouTubeSearchUrl,
+  getSafeYouTubeThumbUrl,
+  sanitizeDisplayName,
+} from "../utils/security";
 
 const VisualBlackboard = lazy(() =>
   import("./VisualBlackboard").then((m) => ({ default: m.VisualBlackboard }))
@@ -51,7 +57,6 @@ interface LessonViewProps {
   ) => CertificateRecord;
   onViewCertificates: () => void;
   onSelectLesson?: (lesson: Lesson) => void;
-  defaultStudentName?: string;
   offlineReaderMode?: boolean;
 }
 
@@ -68,7 +73,6 @@ export function LessonView({
   onCreateCertificate,
   onViewCertificates,
   onSelectLesson,
-  defaultStudentName = "",
   offlineReaderMode = false,
 }: LessonViewProps) {
   const copy = getUiCopy(language);
@@ -86,16 +90,10 @@ export function LessonView({
   // Quiz state
   const [answers, setAnswers] = useState<Record<string, number>>({});
   const [submitted, setSubmitted] = useState(false);
-  const [studentName, setStudentName] = useState(defaultStudentName);
+  const [studentName, setStudentName] = useState("");
   const [generatedCert, setGeneratedCert] = useState<CertificateRecord | null>(
     null
   );
-
-  useEffect(() => {
-    if (defaultStudentName && !studentName) {
-      setStudentName(defaultStudentName);
-    }
-  }, [defaultStudentName, studentName]);
 
   useEffect(() => {
     setMediaMode(offlineReaderMode ? "blackboard" : "video");
@@ -104,11 +102,11 @@ export function LessonView({
     setAnswers({});
     setSubmitted(false);
     setGeneratedCert(null);
-    setStudentName(defaultStudentName);
+    setStudentName("");
     setReadingNotes(false);
     stopSpeaking();
     return () => stopSpeaking();
-  }, [lesson.id, offlineReaderMode, defaultStudentName]);
+  }, [lesson.id, offlineReaderMode]);
 
   const categoryMeta = CATEGORIES.find((c) => c.id === course.categoryId);
   const notes = getLessonNotes(lesson.notes, language);
@@ -142,9 +140,10 @@ export function LessonView({
 
   const handleCreateCert = (e: React.FormEvent) => {
     e.preventDefault();
-    const trimmed = studentName.trim();
-    if (!trimmed) return;
-    const cert = onCreateCertificate(trimmed, scorePercent);
+    const cleanName = sanitizeDisplayName(studentName);
+    if (!cleanName) return;
+    setStudentName(cleanName);
+    const cert = onCreateCertificate(cleanName, scorePercent);
     setGeneratedCert(cert);
   };
 
@@ -171,11 +170,9 @@ export function LessonView({
   };
 
   const fallbackCover = categoryMeta?.imagePath ?? "";
-  const youtubeSearchUrl = lesson.youtubeSearchQuery
-    ? `https://www.youtube.com/results?search_query=${encodeURIComponent(
-        lesson.youtubeSearchQuery
-      )}`
-    : null;
+  const safeYoutubeEmbedUrl = getSafeYouTubeEmbedUrl(lesson.youtubeId);
+  const safeYoutubeThumbUrl = getSafeYouTubeThumbUrl(lesson.youtubeId);
+  const youtubeSearchUrl = getSafeYouTubeSearchUrl(lesson.youtubeSearchQuery);
 
   return (
     <div className="max-w-3xl mx-auto space-y-6">
@@ -224,10 +221,10 @@ export function LessonView({
       </header>
 
       {/* Course Syllabus Switcher when course has multiple lessons */}
-      {course.lessons.length > 1 && onSelectLesson && (
+      {(course.lessons.length > 1 || (course.syllabusOutline && course.syllabusOutline.length > 0)) && onSelectLesson && (
         <section
           aria-label={copy.syllabusHeading}
-          className="rounded-xl bg-slate-50 border border-slate-200 p-3 space-y-2"
+          className="rounded-xl bg-slate-50 border border-slate-200 p-3 space-y-2.5"
         >
           <div className="flex items-center justify-between gap-2">
             <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#0f2942]">
@@ -238,6 +235,18 @@ export function LessonView({
               {course.lessons.length} {copy.lessonsCountLabel}
             </span>
           </div>
+          {course.syllabusOutline && course.syllabusOutline.length > 0 && (
+            <div className="flex flex-wrap gap-1.5 pt-0.5">
+              {course.syllabusOutline.map((chapter, idx) => (
+                <span
+                  key={`${idx}-${chapter}`}
+                  className="text-[11px] font-medium px-2 py-1 rounded-md bg-white border border-slate-200 text-slate-700"
+                >
+                  {chapter}
+                </span>
+              ))}
+            </div>
+          )}
           <div className="flex items-center gap-2 overflow-x-auto pb-1">
             {course.lessons.map((item) => {
               const isCurrent = item.id === lesson.id;
@@ -320,17 +329,17 @@ export function LessonView({
           />
         </Suspense>
       ) : (
-        (lesson.youtubeId || youtubeSearchUrl) && (
+        (safeYoutubeEmbedUrl || youtubeSearchUrl) && (
           <section
             aria-label="Lesson Video"
             className="rounded-2xl overflow-hidden border border-slate-200 bg-slate-900"
           >
-            {lesson.youtubeId ? (
+            {safeYoutubeEmbedUrl ? (
               !videoLoaded ? (
                 <div className="relative aspect-video w-full bg-[#0f2942] flex flex-col items-center justify-center">
-                  {!thumbFailed && (
+                  {!thumbFailed && safeYoutubeThumbUrl && (
                     <img
-                      src={`https://i.ytimg.com/vi/${lesson.youtubeId}/hqdefault.jpg`}
+                      src={safeYoutubeThumbUrl}
                       alt={lessonTitle}
                       loading="lazy"
                       referrerPolicy="no-referrer"
@@ -338,7 +347,7 @@ export function LessonView({
                       className="absolute inset-0 w-full h-full object-cover opacity-50"
                     />
                   )}
-                  {thumbFailed && fallbackCover && (
+                  {(thumbFailed || !safeYoutubeThumbUrl) && fallbackCover && (
                     <img
                       src={fallbackCover}
                       alt={lessonTitle}
@@ -386,9 +395,10 @@ export function LessonView({
                   <div className="aspect-video w-full bg-black">
                     <iframe
                       className="w-full h-full"
-                      src={`https://www.youtube-nocookie.com/embed/${lesson.youtubeId}?autoplay=1&rel=0`}
+                      src={safeYoutubeEmbedUrl}
                       title={lessonTitle}
                       allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                      referrerPolicy="strict-origin-when-cross-origin"
                       allowFullScreen
                     />
                   </div>
@@ -439,6 +449,9 @@ export function LessonView({
                       <span>{copy.practicalBoardBtn}</span>
                     </button>
                   </div>
+                  <p className="text-[11px] text-emerald-200/80">
+                    {copy.safeEduLinkNote}
+                  </p>
                 </div>
               )
             )}
@@ -720,6 +733,7 @@ export function LessonView({
                   id="cert-student-name"
                   type="text"
                   required
+                  maxLength={80}
                   value={studentName}
                   onChange={(e) => setStudentName(e.target.value)}
                   placeholder={copy.fullNamePlaceholder}

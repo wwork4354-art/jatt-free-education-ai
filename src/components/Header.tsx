@@ -5,6 +5,7 @@ import {
   ChevronDown,
   Globe,
   Search,
+  ShieldCheck,
   Wifi,
   WifiOff,
 } from "lucide-react";
@@ -107,6 +108,14 @@ export function Header({
             <span className="hidden md:inline">
               {isOnline ? copy.onlineStatusLabel : copy.offlineReadyLabel}
             </span>
+          </span>
+
+          <span
+            title={copy.zeroAuthBadge}
+            className="hidden xl:inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-md px-2 py-0.5 whitespace-nowrap shrink-0"
+          >
+            <ShieldCheck className="w-3.5 h-3.5 text-emerald-700 shrink-0" aria-hidden="true" />
+            <span>{copy.zeroAuthShort}</span>
           </span>
         </div>
 

@@ -10,6 +10,7 @@ import {
   Clock,
   Cpu,
   Download,
+  FileUp,
   GraduationCap,
   Loader2,
   Search,
@@ -23,9 +24,11 @@ import {
   EducationLevel,
   Language,
   Lesson,
+  UploadedBookRecord,
 } from "../types/education";
 import { CATEGORIES, COURSES } from "../data/curriculum";
 import {
+  BOARD_SYLLABUS_EXAMPLES,
   COURSE_SEARCH_EXAMPLES,
   EDUCATION_LEVEL_OPTIONS,
   getUiCopy,
@@ -33,6 +36,7 @@ import {
 import { getWorldLanguage } from "../data/languages";
 import { GirlsVocationalSkillCard } from "../data/girlsVocational";
 import { getText } from "../utils/localize";
+import { hasSuspiciousPayload, sanitizeTextInput } from "../utils/security";
 import { useLiteRamMode, usePWAInstall } from "../hooks/usePwaAndDevice";
 
 const LearnLanguageSection = lazy(() =>
@@ -43,6 +47,11 @@ const LearnLanguageSection = lazy(() =>
 const GirlsVocationalSection = lazy(() =>
   import("./GirlsVocationalSection").then((m) => ({
     default: m.GirlsVocationalSection,
+  }))
+);
+const GovtSyllabusSection = lazy(() =>
+  import("./GovtSyllabusSection").then((m) => ({
+    default: m.GovtSyllabusSection,
   }))
 );
 
@@ -63,6 +72,19 @@ interface HomeViewProps {
   onOpenTutor: () => void;
   savedLessonIds: Set<string>;
   quizScores: Record<string, number>;
+  uploadedBooks: UploadedBookRecord[];
+  isProcessingBook: boolean;
+  bookError: string | null;
+  onSubmitBook: (payload: {
+    title: string;
+    educationLevel: Exclude<EducationLevel, "all">;
+    content: string;
+    sourceType: "file" | "pasted";
+    fileName?: string;
+  }) => Promise<void>;
+  onOpenBookCourse: (book: UploadedBookRecord) => void;
+  onAskTutorAboutBook: (book: UploadedBookRecord) => void;
+  onDeleteBook: (bookId: string) => void;
 }
 
 function CategoryArt({ category }: { category: CategoryMeta }) {
@@ -110,6 +132,13 @@ export function HomeView({
   onOpenTutor,
   savedLessonIds,
   quizScores,
+  uploadedBooks,
+  isProcessingBook,
+  bookError,
+  onSubmitBook,
+  onOpenBookCourse,
+  onAskTutorAboutBook,
+  onDeleteBook,
 }: HomeViewProps) {
   const copy = getUiCopy(language);
   const langMeta = getWorldLanguage(language);
@@ -118,6 +147,8 @@ export function HomeView({
   const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
 
   const [topicInput, setTopicInput] = useState("");
+  const [inputWarning, setInputWarning] = useState<string | null>(null);
+  const [isBookUploaderOpen, setIsBookUploaderOpen] = useState(false);
   const [showIOSInstallGuide, setShowIOSInstallGuide] = useState(false);
   const [gradeFilter, setGradeFilter] = useState<
     "all" | "1-5" | "6-8" | "9-10"
@@ -125,15 +156,28 @@ export function HomeView({
 
   const handleSearchSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!topicInput.trim() || isGeneratingCourse) return;
-    await onGenerateCourse(topicInput.trim(), selectedLevel);
+    if (isGeneratingCourse) return;
+    if (hasSuspiciousPayload(topicInput)) {
+      setInputWarning(copy.unsafeInputWarning);
+      return;
+    }
+    const clean = sanitizeTextInput(topicInput, 140);
+    if (!clean) {
+      setInputWarning(copy.unsafeInputWarning);
+      return;
+    }
+    setInputWarning(null);
+    await onGenerateCourse(clean, selectedLevel);
     setTopicInput("");
   };
 
   const handleQuickTopic = async (topic: string) => {
     if (isGeneratingCourse) return;
-    setTopicInput(topic);
-    await onGenerateCourse(topic, selectedLevel);
+    const clean = sanitizeTextInput(topic, 140);
+    if (!clean) return;
+    setInputWarning(null);
+    setTopicInput(clean);
+    await onGenerateCourse(clean, selectedLevel);
     setTopicInput("");
   };
 
@@ -329,8 +373,12 @@ export function HomeView({
                   <input
                     id="universal-course-search"
                     type="text"
+                    maxLength={140}
                     value={topicInput}
-                    onChange={(e) => setTopicInput(e.target.value)}
+                    onChange={(e) => {
+                      setTopicInput(e.target.value);
+                      if (inputWarning) setInputWarning(null);
+                    }}
                     placeholder={copy.searchCoursePlaceholder}
                     className="w-full min-h-[48px] ps-10 pe-4 py-2.5 rounded-xl bg-slate-50 border border-slate-300 text-sm sm:text-base text-slate-900 focus:outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/20"
                   />
@@ -381,7 +429,24 @@ export function HomeView({
                 })}
               </div>
 
-              <div className="flex flex-wrap items-center gap-2 pt-1 text-xs">
+              <div className="flex flex-wrap items-center gap-1.5 pt-1 text-xs">
+                <span className="font-semibold text-[#0f2942]">
+                  {copy.boardQuickChipsLabel}
+                </span>
+                {BOARD_SYLLABUS_EXAMPLES.map((boardTopic) => (
+                  <button
+                    key={boardTopic}
+                    type="button"
+                    disabled={isGeneratingCourse}
+                    onClick={() => void handleQuickTopic(boardTopic)}
+                    className="min-h-[34px] px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-emerald-100 border border-slate-200 hover:border-emerald-300 text-[#0f2942] font-semibold transition-colors whitespace-nowrap shrink-0"
+                  >
+                    {boardTopic}
+                  </button>
+                ))}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2 pt-0.5 text-xs">
                 <span className="font-semibold text-slate-500">
                   {copy.suggestedTopicsLabel}
                 </span>
@@ -399,29 +464,48 @@ export function HomeView({
               </div>
             </form>
 
-            {generationError && (
+            {(inputWarning || generationError) && (
               <div
                 role="alert"
                 className="rounded-xl bg-rose-50 border border-rose-300 px-4 py-3 text-sm text-rose-950"
               >
-                {generationError}
+                {inputWarning || generationError}
               </div>
             )}
 
-            <div className="flex flex-wrap items-center gap-3">
+            <div className="flex flex-wrap items-center gap-2.5">
               <button
                 type="button"
                 onClick={onOpenTutor}
-                className="min-h-[44px] px-4 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white font-semibold text-sm border border-white/20 transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-white"
+                className="min-h-[44px] px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-sm transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-white"
               >
                 {copy.explainToMeBtn}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  const nextOpen = !isBookUploaderOpen;
+                  setIsBookUploaderOpen(nextOpen);
+                  if (nextOpen) {
+                    window.setTimeout(() => {
+                      document
+                        .getElementById("govt-syllabus-section")
+                        ?.scrollIntoView({ behavior: "smooth" });
+                    }, 60);
+                  }
+                }}
+                className="inline-flex items-center gap-1.5 min-h-[40px] px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-slate-100 font-medium text-xs border border-white/20 transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-white"
+              >
+                <FileUp className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>{copy.govtBookOpenBtn}</span>
               </button>
 
               {!isInstalled && isInstallable && (
                 <button
                   type="button"
                   onClick={() => void install()}
-                  className="inline-flex items-center gap-1.5 min-h-[44px] px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-sm transition-colors whitespace-nowrap shrink-0"
+                  className="inline-flex items-center gap-1.5 min-h-[44px] px-4 py-2 rounded-xl bg-white/15 hover:bg-white/25 text-white font-semibold text-sm border border-white/20 transition-colors whitespace-nowrap shrink-0"
                 >
                   <Download className="w-4 h-4" aria-hidden="true" />
                   <span>{copy.installAppBtn}</span>
@@ -432,7 +516,7 @@ export function HomeView({
                 <button
                   type="button"
                   onClick={() => setShowIOSInstallGuide(true)}
-                  className="inline-flex items-center gap-1.5 min-h-[44px] px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-sm transition-colors whitespace-nowrap shrink-0"
+                  className="inline-flex items-center gap-1.5 min-h-[44px] px-4 py-2 rounded-xl bg-white/15 hover:bg-white/25 text-white font-semibold text-sm border border-white/20 transition-colors whitespace-nowrap shrink-0"
                 >
                   <Download className="w-4 h-4" aria-hidden="true" />
                   <span>{copy.installAppBtn}</span>
@@ -440,6 +524,29 @@ export function HomeView({
               )}
             </div>
           </section>
+
+          {(isBookUploaderOpen || uploadedBooks.length > 0) && (
+            <Suspense
+              fallback={
+                <div className="rounded-2xl bg-slate-50 border border-slate-200 p-6 text-sm text-slate-500">
+                  Loading custom notes reader...
+                </div>
+              }
+            >
+              <GovtSyllabusSection
+                language={language}
+                uploadedBooks={uploadedBooks}
+                isProcessingBook={isProcessingBook}
+                bookError={bookError}
+                isUploaderOpen={isBookUploaderOpen}
+                onToggleUploader={setIsBookUploaderOpen}
+                onSubmitBook={onSubmitBook}
+                onOpenBookCourse={onOpenBookCourse}
+                onAskTutorAboutBook={onAskTutorAboutBook}
+                onDeleteBook={onDeleteBook}
+              />
+            </Suspense>
+          )}
 
           {showIOSInstallGuide && (
             <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">

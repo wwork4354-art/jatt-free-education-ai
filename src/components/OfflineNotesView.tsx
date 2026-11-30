@@ -4,6 +4,7 @@ import { Language, OfflineSavedLesson } from "../types/education";
 import { getUiCopy } from "../data/translations";
 import { getOfflineStorageKb } from "../utils/storage";
 import { getLessonNotes, getText } from "../utils/localize";
+import { sanitizeTextInput } from "../utils/security";
 
 interface OfflineNotesViewProps {
   language: Language;
@@ -87,8 +88,9 @@ export function OfflineNotesView({
             />
             <input
               type="search"
+              maxLength={100}
               value={query}
-              onChange={(e) => setQuery(e.target.value)}
+              onChange={(e) => setQuery(sanitizeTextInput(e.target.value, 100))}
               placeholder={copy.searchOfflinePlaceholder}
               aria-label={copy.searchOfflinePlaceholder}
               className="w-full min-h-[48px] ps-11 pe-4 py-2.5 rounded-xl bg-white border border-slate-300 text-base text-slate-900 focus:outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/20"
