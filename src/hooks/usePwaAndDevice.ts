@@ -5,54 +5,90 @@ interface BeforeInstallPromptEvent extends Event {
   userChoice: Promise<{ outcome: "accepted" | "dismissed"; platform: string }>;
 }
 
+interface DeferredPwaWindow extends Window {
+  __deferredPwaPrompt?: BeforeInstallPromptEvent | null;
+}
+
 export function usePWAInstall() {
   const [deferredPrompt, setDeferredPrompt] =
-    useState<BeforeInstallPromptEvent | null>(null);
+    useState<BeforeInstallPromptEvent | null>(() =>
+      typeof window !== "undefined"
+        ? ((window as DeferredPwaWindow).__deferredPwaPrompt ?? null)
+        : null
+    );
   const [isInstalled, setIsInstalled] = useState(false);
   const [isIOS, setIsIOS] = useState(false);
 
   useEffect(() => {
-    const isStandalone =
+    const checkStandalone = () =>
       window.matchMedia("(display-mode: standalone)").matches ||
       (window.navigator as unknown as { standalone?: boolean }).standalone ===
         true;
-    setIsInstalled(isStandalone);
+
+    setIsInstalled(checkStandalone());
 
     const userAgent = window.navigator.userAgent.toLowerCase();
     setIsIOS(/iphone|ipad|ipod/.test(userAgent));
 
+    const existing = (window as DeferredPwaWindow).__deferredPwaPrompt;
+    if (existing) {
+      setDeferredPrompt(existing);
+    }
+
     const handleBeforeInstallPrompt = (e: Event) => {
       e.preventDefault();
-      setDeferredPrompt(e as BeforeInstallPromptEvent);
+      const evt = e as BeforeInstallPromptEvent;
+      (window as DeferredPwaWindow).__deferredPwaPrompt = evt;
+      setDeferredPrompt(evt);
+    };
+
+    const handleCaptured = () => {
+      const captured = (window as DeferredPwaWindow).__deferredPwaPrompt;
+      if (captured) setDeferredPrompt(captured);
     };
 
     const handleAppInstalled = () => {
       setIsInstalled(true);
       setDeferredPrompt(null);
+      (window as DeferredPwaWindow).__deferredPwaPrompt = null;
     };
 
+    const mediaQuery = window.matchMedia("(display-mode: standalone)");
+    const handleDisplayChange = () => setIsInstalled(checkStandalone());
+
     window.addEventListener("beforeinstallprompt", handleBeforeInstallPrompt);
+    window.addEventListener("pwa-prompt-captured", handleCaptured);
     window.addEventListener("appinstalled", handleAppInstalled);
+    mediaQuery.addEventListener?.("change", handleDisplayChange);
 
     return () => {
       window.removeEventListener(
         "beforeinstallprompt",
         handleBeforeInstallPrompt
       );
+      window.removeEventListener("pwa-prompt-captured", handleCaptured);
       window.removeEventListener("appinstalled", handleAppInstalled);
+      mediaQuery.removeEventListener?.("change", handleDisplayChange);
     };
   }, []);
 
   const install = async () => {
-    if (!deferredPrompt) return false;
-    await deferredPrompt.prompt();
-    const { outcome } = await deferredPrompt.userChoice;
-    if (outcome === "accepted") {
-      setIsInstalled(true);
+    const promptEvt =
+      deferredPrompt ?? (window as DeferredPwaWindow).__deferredPwaPrompt;
+    if (!promptEvt) return false;
+    try {
+      await promptEvt.prompt();
+      const { outcome } = await promptEvt.userChoice;
+      (window as DeferredPwaWindow).__deferredPwaPrompt = null;
       setDeferredPrompt(null);
-      return true;
+      if (outcome === "accepted") {
+        setIsInstalled(true);
+        return true;
+      }
+      return false;
+    } catch {
+      return false;
     }
-    return false;
   };
 
   return {

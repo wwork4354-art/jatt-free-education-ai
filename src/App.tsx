@@ -43,6 +43,7 @@ import { getLessonBlackboardSlides } from "./utils/blackboardBuilder";
 import { buildCourseFromBookContent } from "./utils/bookParser";
 import { useOnlineStatus } from "./hooks/usePwaAndDevice";
 import { Header } from "./components/Header";
+import { PWAInstallBanner } from "./components/PWAInstallBanner";
 import { BottomNav } from "./components/BottomNav";
 import { HomeView } from "./components/HomeView";
 import { DeveloperAvatar } from "./components/DeveloperAvatar";
@@ -987,6 +988,8 @@ export default function App() {
         certCount={certificates.length}
         isOnline={isOnline}
       />
+
+      <PWAInstallBanner language={language} />
 
       <main className="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 pt-5 pb-6">
         <Suspense

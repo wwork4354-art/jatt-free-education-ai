@@ -5,6 +5,18 @@ import { ErrorBoundary } from "./components/ErrorBoundary.tsx";
 import { enforceAntiClickjacking } from "./utils/security.ts";
 import "./index.css";
 
+interface DeferredPwaWindow extends Window {
+  __deferredPwaPrompt?: Event | null;
+}
+
+if (typeof window !== "undefined") {
+  window.addEventListener("beforeinstallprompt", (e) => {
+    e.preventDefault();
+    (window as DeferredPwaWindow).__deferredPwaPrompt = e;
+    window.dispatchEvent(new Event("pwa-prompt-captured"));
+  });
+}
+
 const isFrameSafe = enforceAntiClickjacking();
 
 if (isFrameSafe) {

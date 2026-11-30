@@ -9,7 +9,6 @@ import {
   ChevronRight,
   Clock,
   Cpu,
-  Download,
   FileUp,
   GraduationCap,
   Loader2,
@@ -37,7 +36,7 @@ import { getWorldLanguage } from "../data/languages";
 import { GirlsVocationalSkillCard } from "../data/girlsVocational";
 import { getText } from "../utils/localize";
 import { hasSuspiciousPayload, sanitizeTextInput } from "../utils/security";
-import { useLiteRamMode, usePWAInstall } from "../hooks/usePwaAndDevice";
+import { useLiteRamMode } from "../hooks/usePwaAndDevice";
 
 const LearnLanguageSection = lazy(() =>
   import("./LearnLanguageSection").then((m) => ({
@@ -144,12 +143,10 @@ export function HomeView({
   const langMeta = getWorldLanguage(language);
   const isRtl = Boolean(langMeta.isRtl);
   const { deviceMemoryGb } = useLiteRamMode();
-  const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
 
   const [topicInput, setTopicInput] = useState("");
   const [inputWarning, setInputWarning] = useState<string | null>(null);
   const [isBookUploaderOpen, setIsBookUploaderOpen] = useState(false);
-  const [showIOSInstallGuide, setShowIOSInstallGuide] = useState(false);
   const [gradeFilter, setGradeFilter] = useState<
     "all" | "1-5" | "6-8" | "9-10"
   >("all");
@@ -500,28 +497,6 @@ export function HomeView({
                 <FileUp className="w-3.5 h-3.5" aria-hidden="true" />
                 <span>{copy.govtBookOpenBtn}</span>
               </button>
-
-              {!isInstalled && isInstallable && (
-                <button
-                  type="button"
-                  onClick={() => void install()}
-                  className="inline-flex items-center gap-1.5 min-h-[44px] px-4 py-2 rounded-xl bg-white/15 hover:bg-white/25 text-white font-semibold text-sm border border-white/20 transition-colors whitespace-nowrap shrink-0"
-                >
-                  <Download className="w-4 h-4" aria-hidden="true" />
-                  <span>{copy.installAppBtn}</span>
-                </button>
-              )}
-
-              {!isInstalled && !isInstallable && isIOS && (
-                <button
-                  type="button"
-                  onClick={() => setShowIOSInstallGuide(true)}
-                  className="inline-flex items-center gap-1.5 min-h-[44px] px-4 py-2 rounded-xl bg-white/15 hover:bg-white/25 text-white font-semibold text-sm border border-white/20 transition-colors whitespace-nowrap shrink-0"
-                >
-                  <Download className="w-4 h-4" aria-hidden="true" />
-                  <span>{copy.installAppBtn}</span>
-                </button>
-              )}
             </div>
           </section>
 
@@ -546,29 +521,6 @@ export function HomeView({
                 onDeleteBook={onDeleteBook}
               />
             </Suspense>
-          )}
-
-          {showIOSInstallGuide && (
-            <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-              <div className="w-full max-w-sm rounded-2xl bg-white border border-slate-200 p-6 space-y-3 text-slate-900">
-                <h3 className="text-lg font-bold text-[#0f2942]">
-                  {copy.installAppBtn}
-                </h3>
-                <p className="text-sm text-slate-700 leading-relaxed">
-                  1. Tap the <strong>Share</strong> icon in Safari.
-                  <br />
-                  2. Tap <strong>Add to Home Screen</strong> for full offline
-                  access.
-                </p>
-                <button
-                  type="button"
-                  onClick={() => setShowIOSInstallGuide(false)}
-                  className="w-full min-h-[44px] rounded-xl bg-[#0f2942] text-white font-semibold text-sm"
-                >
-                  {copy.closePreviewBtn}
-                </button>
-              </div>
-            </div>
           )}
 
           {filteredGenerated.length > 0 && (

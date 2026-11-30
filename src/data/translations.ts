@@ -10,6 +10,15 @@ export interface UiCopy {
   offlineReadyLabel: string;
   liteBoostLabel: string;
   installAppBtn: string;
+  pwaBannerTitle: string;
+  pwaBannerSub: string;
+  pwaBigInstallBtn: string;
+  pwaChromeGuideTitle: string;
+  pwaChromeStep1: string;
+  pwaChromeStep2: string;
+  pwaIosStep1: string;
+  pwaIosStep2: string;
+  pwaDismissLabel: string;
   allWorldLanguagesBtn: string;
   searchLanguagePlaceholder: string;
   noLanguageFound: string;
@@ -212,6 +221,15 @@ const EN_COPY: UiCopy = {
   offlineReadyLabel: "Offline Ready",
   liteBoostLabel: "Lite · 2GB RAM Boost",
   installAppBtn: "Install App",
+  pwaBannerTitle: "Install App (Download Mobile App)",
+  pwaBannerSub: "Full-screen standalone app · Works offline · Ultra-lightweight",
+  pwaBigInstallBtn: "Install Jatt Free Education AI App (100% Free & Offline)",
+  pwaChromeGuideTitle: "2-Step Quick Install Guide",
+  pwaChromeStep1: "Tap the 3 dots (⋮) menu at the top-right of Google Chrome.",
+  pwaChromeStep2: "Tap \"Install App\" or \"Add to Home Screen\" to launch full-screen.",
+  pwaIosStep1: "Tap the Share button at the bottom or top bar in Safari.",
+  pwaIosStep2: "Scroll down and tap \"Add to Home Screen\" -> \"Add\".",
+  pwaDismissLabel: "Dismiss install banner",
   allWorldLanguagesBtn: "All Languages",
   searchLanguagePlaceholder: "Search 60 world & regional languages...",
   noLanguageFound: "No matching language found",
@@ -445,6 +463,15 @@ const ROMAN_COPY: UiCopy = {
   offlineReadyLabel: "Offline Ready",
   liteBoostLabel: "Lite · 2GB RAM Boost",
   installAppBtn: "App Install Karein",
+  pwaBannerTitle: "Install App (Mobile App Download Karein)",
+  pwaBannerSub: "Full-screen app · Offline chalti hai · 2GB RAM super-fast",
+  pwaBigInstallBtn: "Install Jatt Free Education AI App (100% Free & Offline)",
+  pwaChromeGuideTitle: "2-Step Aasaan Install Tariqa",
+  pwaChromeStep1: "Chrome mein upar dayein taraf 3 dots (⋮) par tap karein.",
+  pwaChromeStep2: "\"Install App\" ya \"Add to Home Screen\" par tap karein.",
+  pwaIosStep1: "Safari mein Share button par tap karein.",
+  pwaIosStep2: "\"Add to Home Screen\" -> \"Add\" par tap karein.",
+  pwaDismissLabel: "Banner band karein",
   allWorldLanguagesBtn: "Tamam Zubanein",
   searchLanguagePlaceholder: "60 world aur regional zubanein talash karein...",
   noLanguageFound: "Koi zuban nahi mili",
@@ -677,6 +704,15 @@ const UR_COPY: UiCopy = {
   offlineReadyLabel: "آف لائن موڈ",
   liteBoostLabel: "لائٹ · 2GB ریم بوسٹ",
   installAppBtn: "ایپ انسٹال کریں",
+  pwaBannerTitle: "ایپ انسٹال کریں (موبائل ایپ ڈاؤن لوڈ)",
+  pwaBannerSub: "فل اسکرین اسٹینڈ الون ایپ · آف لائن چلتی ہے · کم ریم کے لیے تیز",
+  pwaBigInstallBtn: "Install Jatt Free Education AI App (100% Free & Offline)",
+  pwaChromeGuideTitle: "ایپ انسٹال کرنے کے 2 آسان مراحل",
+  pwaChromeStep1: "کروم میں اوپر دائیں کونے پر 3 نقطوں (⋮) کے بٹن پر ٹیپ کریں۔",
+  pwaChromeStep2: "\"Install App\" یا \"Add to Home Screen\" منتخب کریں۔",
+  pwaIosStep1: "سفاری میں Share بٹن پر ٹیپ کریں۔",
+  pwaIosStep2: "\"Add to Home Screen\" اور پھر \"Add\" پر ٹیپ کریں۔",
+  pwaDismissLabel: "بینر بند کریں",
   allWorldLanguagesBtn: "تمام زبانیں",
   searchLanguagePlaceholder: "60 عالمی اور علاقائی زبانیں تلاش کریں...",
   noLanguageFound: "کوئی زبان نہیں ملی",
