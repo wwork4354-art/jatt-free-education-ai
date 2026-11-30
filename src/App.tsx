@@ -41,6 +41,7 @@ import {
 } from "./utils/storage";
 import { getLessonBlackboardSlides } from "./utils/blackboardBuilder";
 import { buildCourseFromBookContent } from "./utils/bookParser";
+import { safeFetchJson } from "./utils/safeFetch";
 import { useOnlineStatus } from "./hooks/usePwaAndDevice";
 import { Header } from "./components/Header";
 import { PWAInstallBanner } from "./components/PWAInstallBanner";
@@ -204,30 +205,30 @@ export default function App() {
     setIsGeneratingCourse(true);
 
     try {
-      const res = await fetch("/api/generate-course", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          topic: cleanTopic,
-          educationLevel: level,
-          language,
-          languageName: langMeta.name,
-          nativeLanguageName: langMeta.nativeName,
-        }),
-      });
-
-      const data = (await res.json()) as {
+      const result = await safeFetchJson<{
         course?: GeneratedCoursePayload;
         error?: string;
-      };
+      }>(
+        "/api/generate-course",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            topic: cleanTopic,
+            educationLevel: level,
+            language,
+            languageName: langMeta.name,
+            nativeLanguageName: langMeta.nativeName,
+          }),
+        },
+        copy.apiNetworkFriendlyError
+      );
 
-      if (!res.ok || !data.course) {
-        throw new Error(
-          data.error || "Could not generate syllabus. Please try again."
-        );
+      if (!result.ok || !result.data?.course) {
+        throw new Error(result.error || copy.apiNetworkFriendlyError);
       }
 
-      const raw = data.course;
+      const raw = result.data.course;
       const validCategories: CategoryId[] = [
         "school",
         "english",
@@ -430,29 +431,36 @@ export default function App() {
 
     setLoadingSkillId(skill.id);
     try {
-      const res = await fetch("/api/generate-course", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          topic: skill.topicPrompt,
-          educationLevel: "vocational",
-          language,
-          languageName: langMeta.name,
-          nativeLanguageName: langMeta.nativeName,
-        }),
-      });
-
-      const data = (await res.json()) as {
+      const copy = getUiCopy(language);
+      const result = await safeFetchJson<{
         course?: GeneratedCoursePayload;
         error?: string;
-      };
+      }>(
+        "/api/generate-course",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            topic: skill.topicPrompt,
+            educationLevel: "vocational",
+            language,
+            languageName: langMeta.name,
+            nativeLanguageName: langMeta.nativeName,
+          }),
+        },
+        copy.apiNetworkFriendlyError
+      );
 
-      if (!res.ok || !data.course || !Array.isArray(data.course.modules)) {
+      if (
+        !result.ok ||
+        !result.data?.course ||
+        !Array.isArray(result.data.course.modules)
+      ) {
         handleOpenLesson(skill.fallbackCourse, skill.fallbackCourse.lessons[0], false);
         return;
       }
 
-      const raw = data.course;
+      const raw = result.data.course;
       const courseId = `ai-girl-${skill.id}-${Date.now()}`;
       const lessons: Lesson[] = [];
       let orderCounter = 1;
@@ -741,25 +749,32 @@ export default function App() {
       const cooldown = checkClientCooldown("book_course", 4000, 5);
 
       if (canTryOnline && cooldown.allowed) {
-        const res = await fetch("/api/generate-course-from-book", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            title: payload.title,
-            bookText: payload.content.slice(0, 11_000),
-            educationLevel: payload.educationLevel,
-            language,
-            languageName: langMeta.name,
-            nativeLanguageName: langMeta.nativeName,
-          }),
-        });
-
-        const data = (await res.json()) as {
+        const result = await safeFetchJson<{
           course?: GeneratedCoursePayload;
-        };
+          error?: string;
+        }>(
+          "/api/generate-course-from-book",
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              title: payload.title,
+              bookText: payload.content.slice(0, 11_000),
+              educationLevel: payload.educationLevel,
+              language,
+              languageName: langMeta.name,
+              nativeLanguageName: langMeta.nativeName,
+            }),
+          },
+          getUiCopy(language).apiNetworkFriendlyError
+        );
 
-        if (res.ok && data.course && Array.isArray(data.course.modules)) {
-          const raw = data.course;
+        if (
+          result.ok &&
+          result.data?.course &&
+          Array.isArray(result.data.course.modules)
+        ) {
+          const raw = result.data.course;
           const aiLessons: Lesson[] = [];
           let orderCounter = 1;
 

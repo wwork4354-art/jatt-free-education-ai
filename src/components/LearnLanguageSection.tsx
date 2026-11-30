@@ -33,6 +33,7 @@ import {
   saveLanguageLevelCompleted,
 } from "../utils/storage";
 import { checkClientCooldown } from "../utils/security";
+import { safeFetchJson } from "../utils/safeFetch";
 
 interface SpeechRecognitionInstance {
   lang: string;
@@ -281,37 +282,41 @@ export function LearnLanguageSection({ language }: LearnLanguageSectionProps) {
 
     setIsGeneratingPack(true);
     try {
-      const res = await fetch("/api/generate-language-pack", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          targetCode: meta.code,
-          targetName: meta.name,
-          targetNativeName: meta.nativeName,
-          speechCode: meta.speechCode,
-          isRtl: meta.isRtl,
-          uiLanguageName: uiLangMeta.name,
-        }),
-      });
-      const data = (await res.json()) as {
+      const result = await safeFetchJson<{
         pack?: LanguageLearningPack;
         error?: string;
-      };
-      if (!res.ok || !data.pack) {
-        throw new Error(
-          data.error || "Could not create this language pack right now."
-        );
+      }>(
+        "/api/generate-language-pack",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            targetCode: meta.code,
+            targetName: meta.name,
+            targetNativeName: meta.nativeName,
+            speechCode: meta.speechCode,
+            isRtl: meta.isRtl,
+            uiLanguageName: uiLangMeta.name,
+          }),
+        },
+        copy.apiNetworkFriendlyError
+      );
+      if (!result.ok || !result.data?.pack) {
+        throw new Error(result.error || copy.apiNetworkFriendlyError);
       }
 
-      const updated = [data.pack, ...customPacks.filter((p) => p.code !== code)];
+      const updated = [
+        result.data.pack,
+        ...customPacks.filter((p) => p.code !== code),
+      ];
       setCustomPacks(updated);
       saveCustomLanguagePacks(updated);
-      openLanguageLesson(data.pack);
+      openLanguageLesson(result.data.pack);
     } catch (err: unknown) {
       setPackError(
-        err instanceof Error
+        err instanceof Error && err.message
           ? err.message
-          : "Network error creating language pack."
+          : copy.apiNetworkFriendlyError
       );
     } finally {
       setIsGeneratingPack(false);

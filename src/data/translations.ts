@@ -209,6 +209,7 @@ export interface UiCopy {
   govtBookOfflineNote: string;
   govtBookFileTooLarge: string;
   govtBookPdfOfflineHint: string;
+  apiNetworkFriendlyError: string;
 }
 
 const EN_COPY: UiCopy = {
@@ -224,11 +225,11 @@ const EN_COPY: UiCopy = {
   pwaBannerTitle: "Install App (Download Mobile App)",
   pwaBannerSub: "Full-screen standalone app · Works offline · Ultra-lightweight",
   pwaBigInstallBtn: "Install Jatt Free Education AI App (100% Free & Offline)",
-  pwaChromeGuideTitle: "2-Step Quick Install Guide",
-  pwaChromeStep1: "Tap the 3 dots (⋮) menu at the top-right of Google Chrome.",
-  pwaChromeStep2: "Tap \"Install App\" or \"Add to Home Screen\" to launch full-screen.",
-  pwaIosStep1: "Tap the Share button at the bottom or top bar in Safari.",
-  pwaIosStep2: "Scroll down and tap \"Add to Home Screen\" -> \"Add\".",
+  pwaChromeGuideTitle: "2-Step Install Guide",
+  pwaChromeStep1: "Step 1: Tap the 3 dots (⋮) or Share icon in your browser.",
+  pwaChromeStep2: "Step 2: Tap \"Install App\" or \"Add to Home Screen\".",
+  pwaIosStep1: "Step 1: Tap the Share icon or 3 dots (⋮) in your browser.",
+  pwaIosStep2: "Step 2: Tap \"Add to Home Screen\" or \"Install App\".",
   pwaDismissLabel: "Dismiss install banner",
   allWorldLanguagesBtn: "All Languages",
   searchLanguagePlaceholder: "Search 60 world & regional languages...",
@@ -450,6 +451,8 @@ const EN_COPY: UiCopy = {
     "File is too large for 2GB RAM phones. Please choose a file under 3.5 MB or paste text.",
   govtBookPdfOfflineHint:
     "Scanned image PDF detected while offline. Connect briefly to extract text, or paste the chapter text below.",
+  apiNetworkFriendlyError:
+    "Unable to reach AI right now. Please check your internet or API key and try again.",
 };
 
 const ROMAN_COPY: UiCopy = {
@@ -466,11 +469,11 @@ const ROMAN_COPY: UiCopy = {
   pwaBannerTitle: "Install App (Mobile App Download Karein)",
   pwaBannerSub: "Full-screen app · Offline chalti hai · 2GB RAM super-fast",
   pwaBigInstallBtn: "Install Jatt Free Education AI App (100% Free & Offline)",
-  pwaChromeGuideTitle: "2-Step Aasaan Install Tariqa",
-  pwaChromeStep1: "Chrome mein upar dayein taraf 3 dots (⋮) par tap karein.",
-  pwaChromeStep2: "\"Install App\" ya \"Add to Home Screen\" par tap karein.",
-  pwaIosStep1: "Safari mein Share button par tap karein.",
-  pwaIosStep2: "\"Add to Home Screen\" -> \"Add\" par tap karein.",
+  pwaChromeGuideTitle: "2-Step Install Guide",
+  pwaChromeStep1: "Step 1: Browser mein 3 dots (⋮) ya Share icon par tap karein.",
+  pwaChromeStep2: "Step 2: \"Install App\" ya \"Add to Home Screen\" par tap karein.",
+  pwaIosStep1: "Step 1: Browser mein Share icon ya 3 dots (⋮) par tap karein.",
+  pwaIosStep2: "Step 2: \"Add to Home Screen\" ya \"Install App\" par tap karein.",
   pwaDismissLabel: "Banner band karein",
   allWorldLanguagesBtn: "Tamam Zubanein",
   searchLanguagePlaceholder: "60 world aur regional zubanein talash karein...",
@@ -691,6 +694,8 @@ const ROMAN_COPY: UiCopy = {
     "File bari hai. 2GB RAM phone ke liye 3.5 MB se choti file chunein ya text paste karein.",
   govtBookPdfOfflineHint:
     "Ye scanned PDF lagti hai aur internet band hai. Text extract karne ke liye net on karein ya text paste karein.",
+  apiNetworkFriendlyError:
+    "Abhi AI se rabta nahi ho saka. Apna internet ya API key check karein aur dobara koshish karein.",
 };
 
 const UR_COPY: UiCopy = {
@@ -708,10 +713,10 @@ const UR_COPY: UiCopy = {
   pwaBannerSub: "فل اسکرین اسٹینڈ الون ایپ · آف لائن چلتی ہے · کم ریم کے لیے تیز",
   pwaBigInstallBtn: "Install Jatt Free Education AI App (100% Free & Offline)",
   pwaChromeGuideTitle: "ایپ انسٹال کرنے کے 2 آسان مراحل",
-  pwaChromeStep1: "کروم میں اوپر دائیں کونے پر 3 نقطوں (⋮) کے بٹن پر ٹیپ کریں۔",
-  pwaChromeStep2: "\"Install App\" یا \"Add to Home Screen\" منتخب کریں۔",
-  pwaIosStep1: "سفاری میں Share بٹن پر ٹیپ کریں۔",
-  pwaIosStep2: "\"Add to Home Screen\" اور پھر \"Add\" پر ٹیپ کریں۔",
+  pwaChromeStep1: "مرحلہ 1: براؤزر میں 3 نقطوں (⋮) یا Share آئیکن پر ٹیپ کریں۔",
+  pwaChromeStep2: "مرحلہ 2: \"Install App\" یا \"Add to Home Screen\" پر ٹیپ کریں۔",
+  pwaIosStep1: "مرحلہ 1: براؤزر میں Share آئیکن یا 3 نقطوں (⋮) پر ٹیپ کریں۔",
+  pwaIosStep2: "مرحلہ 2: \"Add to Home Screen\" یا \"Install App\" پر ٹیپ کریں۔",
   pwaDismissLabel: "بینر بند کریں",
   allWorldLanguagesBtn: "تمام زبانیں",
   searchLanguagePlaceholder: "60 عالمی اور علاقائی زبانیں تلاش کریں...",
@@ -934,6 +939,8 @@ const UR_COPY: UiCopy = {
     "فائل کا سائز بڑا ہے۔ براہ کرم 3.5 MB سے کم فائل منتخب کریں یا متن پیسٹ کریں۔",
   govtBookPdfOfflineHint:
     "یہ اسکین شدہ پی ڈی ایف ہے۔ ٹیکسٹ نکالنے کے لیے انٹرنیٹ آن کریں یا نیچے متن پیسٹ کریں۔",
+  apiNetworkFriendlyError:
+    "اس وقت اے آئی سے رابطہ نہیں ہو سکا۔ براہ کرم اپنا انٹرنیٹ یا API کی چیک کریں اور دوبارہ کوشش کریں۔",
 };
 
 export const UI_COPY: Record<string, UiCopy> = {

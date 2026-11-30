@@ -26,6 +26,7 @@ import {
   sanitizeTextInput,
   sanitizeTutorOutput,
 } from "../utils/security";
+import { safeFetchJson } from "../utils/safeFetch";
 
 const VisualBlackboard = lazy(() =>
   import("./VisualBlackboard").then((m) => ({ default: m.VisualBlackboard }))
@@ -170,35 +171,36 @@ export function AiTutorView({
     setLoading(true);
 
     try {
-      const res = await fetch("/api/tutor", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          question: trimmed,
-          language,
-          languageName: langMeta.name,
-          nativeLanguageName: langMeta.nativeName,
-          lessonContext: lessonContext
-            ? sanitizeTextInput(lessonContext, 160)
-            : undefined,
-          bookExcerpt: bookContext
-            ? sanitizeTutorOutput(bookContext.content, 3200)
-            : undefined,
-          history: nextMessages.slice(-6).map((m) => ({
-            role: m.role,
-            text: sanitizeTutorOutput(m.text, 350),
-          })),
-        }),
-      });
+      const result = await safeFetchJson<{ answer?: string; error?: string }>(
+        "/api/tutor",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            question: trimmed,
+            language,
+            languageName: langMeta.name,
+            nativeLanguageName: langMeta.nativeName,
+            lessonContext: lessonContext
+              ? sanitizeTextInput(lessonContext, 160)
+              : undefined,
+            bookExcerpt: bookContext
+              ? sanitizeTutorOutput(bookContext.content, 3200)
+              : undefined,
+            history: nextMessages.slice(-6).map((m) => ({
+              role: m.role,
+              text: sanitizeTutorOutput(m.text, 350),
+            })),
+          }),
+        },
+        copy.apiNetworkFriendlyError
+      );
 
-      const data = (await res.json()) as { answer?: string; error?: string };
-      if (!res.ok || !data.answer) {
-        throw new Error(
-          data.error || "Unable to get a response from Pocket Ustad."
-        );
+      if (!result.ok || !result.data?.answer) {
+        throw new Error(result.error || copy.apiNetworkFriendlyError);
       }
 
-      const safeAnswer = sanitizeTutorOutput(data.answer, 2500);
+      const safeAnswer = sanitizeTutorOutput(result.data.answer, 2500);
       const aiMsg: TutorMessage = {
         id: `a-${Date.now()}`,
         role: "assistant",
@@ -211,9 +213,9 @@ export function AiTutorView({
       onMessagesChange([...nextMessages, aiMsg]);
     } catch (err: unknown) {
       setErrorMsg(
-        err instanceof Error
+        err instanceof Error && err.message
           ? err.message
-          : "Network error. Please check your connection and try again."
+          : copy.apiNetworkFriendlyError
       );
     } finally {
       setLoading(false);
@@ -260,27 +262,28 @@ export function AiTutorView({
 
     setBoardLoading(true);
     try {
-      const res = await fetch("/api/generate-blackboard", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          topic: cleanTopic,
-          contextText: safeContext,
-          language,
-          languageName: langMeta.name,
-          nativeLanguageName: langMeta.nativeName,
-        }),
-      });
-      const data = (await res.json()) as {
+      const result = await safeFetchJson<{
         slides?: BlackboardSlide[];
         error?: string;
-      };
-      if (!res.ok || !data.slides?.length) {
-        throw new Error(
-          data.error || "Could not prepare visual blackboard right now."
-        );
+      }>(
+        "/api/generate-blackboard",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            topic: cleanTopic,
+            contextText: safeContext,
+            language,
+            languageName: langMeta.name,
+            nativeLanguageName: langMeta.nativeName,
+          }),
+        },
+        copy.apiNetworkFriendlyError
+      );
+      if (!result.ok || !result.data?.slides?.length) {
+        throw new Error(result.error || copy.apiNetworkFriendlyError);
       }
-      setActiveBoard({ topic: cleanTopic, slides: data.slides });
+      setActiveBoard({ topic: cleanTopic, slides: result.data.slides });
     } catch {
       const fallbackSlides = buildOfflineBlackboardFromText(
         cleanTopic,

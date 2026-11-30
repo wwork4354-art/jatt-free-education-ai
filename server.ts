@@ -3,7 +3,7 @@ import http from "http";
 import path from "path";
 import { fileURLToPath } from "url";
 import dotenv from "dotenv";
-import { GoogleGenAI, ThinkingLevel, Type } from "@google/genai";
+import { GoogleGenAI, Type } from "@google/genai";
 
 dotenv.config();
 
@@ -34,38 +34,172 @@ function isTransientAiError(err: unknown): boolean {
   );
 }
 
+function isModelUnavailableError(err: unknown): boolean {
+  const msg = err instanceof Error ? err.message : String(err ?? "");
+  return /\b(404|NOT_FOUND)\b|is not found|not supported for generateContent/i.test(
+    msg
+  );
+}
+
 function formatFriendlyAiError(err: unknown, fallback: string): string {
-  const raw = err instanceof Error ? err.message : String(err ?? "");
+  let raw = err instanceof Error ? err.message : String(err ?? "");
+
+  if (raw.trim().startsWith("{")) {
+    const parsedErr = extractAndParseAiJson<{
+      error?: { code?: number; status?: string; message?: string };
+    }>(raw);
+    if (parsedErr?.error) {
+      const code = parsedErr.error.code ?? "";
+      const status = parsedErr.error.status ?? "";
+      const msg = parsedErr.error.message ?? "";
+      raw = `${code} ${status} ${msg}`.trim();
+    }
+  }
+
+  if (
+    /\b(API_KEY_INVALID|API key not valid|PERMISSION_DENIED|UNAUTHENTICATED|401|403)\b/i.test(
+      raw
+    )
+  ) {
+    return "Invalid or missing API key. Please check internet or API key and try again.";
+  }
   if (/\b(503|UNAVAILABLE|high demand|overloaded)\b/i.test(raw)) {
     return "AI Teacher server is busy right now. Please tap again in a few seconds.";
   }
   if (/\b(429|RESOURCE_EXHAUSTED|quota)\b/i.test(raw)) {
     return "Too many AI requests right now. Please wait a moment and try again.";
   }
-  if (raw.startsWith("{")) {
+  if (
+    !raw ||
+    raw.startsWith("{") ||
+    raw.trim().startsWith("<") ||
+    /unexpected token|not valid json|PRIMARY_TIMEOUT/i.test(raw)
+  ) {
     return fallback;
   }
-  return raw || fallback;
+  return raw;
+}
+
+function stripMarkdownFencesAndExtractJson(raw: string): string {
+  let cleaned = raw.replace(/^\uFEFF/, "").trim();
+  cleaned = cleaned
+    .replace(/^```(?:json|JSON|javascript|js)?\s*\n?/i, "")
+    .replace(/\n?```\s*$/i, "")
+    .trim();
+
+  const fencedMatch = cleaned.match(/```(?:json|JSON)?\s*([\s\S]*?)\s*```/);
+  if (fencedMatch?.[1]) {
+    cleaned = fencedMatch[1].trim();
+  }
+
+  const firstObj = cleaned.indexOf("{");
+  const firstArr = cleaned.indexOf("[");
+
+  let start = -1;
+  let openChar = "";
+  let closeChar = "";
+
+  if (firstObj !== -1 && (firstArr === -1 || firstObj < firstArr)) {
+    start = firstObj;
+    openChar = "{";
+    closeChar = "}";
+  } else if (firstArr !== -1) {
+    start = firstArr;
+    openChar = "[";
+    closeChar = "]";
+  }
+
+  if (start === -1) return cleaned;
+
+  let depth = 0;
+  let inString = false;
+  let escaped = false;
+
+  for (let i = start; i < cleaned.length; i++) {
+    const ch = cleaned[i];
+    if (escaped) {
+      escaped = false;
+      continue;
+    }
+    if (ch === "\\" && inString) {
+      escaped = true;
+      continue;
+    }
+    if (ch === '"') {
+      inString = !inString;
+      continue;
+    }
+    if (!inString) {
+      if (ch === openChar) depth++;
+      else if (ch === closeChar) {
+        depth--;
+        if (depth === 0) {
+          return cleaned.slice(start, i + 1).trim();
+        }
+      }
+    }
+  }
+
+  const lastClose = cleaned.lastIndexOf(closeChar);
+  if (lastClose > start) {
+    return cleaned.slice(start, lastClose + 1).trim();
+  }
+
+  return cleaned.slice(start).trim();
+}
+
+function extractAndParseAiJson<T = Record<string, unknown>>(
+  rawText: string | undefined
+): T | null {
+  if (typeof rawText !== "string") return null;
+  const trimmed = rawText.trim();
+  if (!trimmed) return null;
+
+  try {
+    return JSON.parse(trimmed) as T;
+  } catch {
+    try {
+      const extracted = stripMarkdownFencesAndExtractJson(trimmed);
+      if (!extracted) return null;
+      return JSON.parse(extracted) as T;
+    } catch {
+      return null;
+    }
+  }
 }
 
 async function generateWithBackoff<T>(
   fn: (modelName: string) => Promise<T>,
-  primaryModel = "gemini-4-hydrogen",
-  fallbackModel = "gemini-3.1-flash-lite"
+  models = ["gemini-2.5-flash", "gemini-4-hydrogen", "gemini-3.1-flash-lite"]
 ): Promise<T> {
-  try {
-    const primaryPromise = fn(primaryModel);
-    const timeoutPromise = new Promise<never>((_, reject) =>
-      setTimeout(() => reject(new Error("PRIMARY_TIMEOUT")), 10_000)
-    );
-    return await Promise.race([primaryPromise, timeoutPromise]);
-  } catch (err: unknown) {
-    const msg = err instanceof Error ? err.message : String(err ?? "");
-    if (msg === "PRIMARY_TIMEOUT" || isTransientAiError(err)) {
-      return await fn(fallbackModel);
+  let lastError: unknown;
+  for (let i = 0; i < models.length; i++) {
+    const modelName = models[i];
+    const isLast = i === models.length - 1;
+    try {
+      const callPromise = fn(modelName);
+      if (isLast) {
+        return await callPromise;
+      }
+      const timeoutPromise = new Promise<never>((_, reject) =>
+        setTimeout(() => reject(new Error("PRIMARY_TIMEOUT")), 12_000)
+      );
+      return await Promise.race([callPromise, timeoutPromise]);
+    } catch (err: unknown) {
+      lastError = err;
+      const msg = err instanceof Error ? err.message : String(err ?? "");
+      if (
+        !isLast &&
+        (msg === "PRIMARY_TIMEOUT" ||
+          isTransientAiError(err) ||
+          isModelUnavailableError(err))
+      ) {
+        continue;
+      }
+      throw err;
     }
-    throw err;
   }
+  throw lastError;
 }
 
 function buildLanguageInstruction(
@@ -229,7 +363,7 @@ async function startServer() {
 
         const cleanName = sanitizeServerText(fileName, 100) || "Govt Book";
         const response = await ai.models.generateContent({
-          model: "gemini-4-hydrogen",
+          model: "gemini-2.5-flash",
           contents: [
             {
               inlineData: {
@@ -241,9 +375,6 @@ async function startServer() {
               text: `Extract all educational chapters, headings, key concepts, formulas, definitions, and study notes cleanly from this syllabus/textbook PDF ("${cleanName}") in plain readable text without HTML tags.`,
             },
           ],
-          config: {
-            thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-          },
         });
 
         const extracted = sanitizeServerText(response.text, 20_000);
@@ -353,9 +484,6 @@ async function startServer() {
           contents: prompt,
           config: {
             systemInstruction,
-            ...(modelName === "gemini-4-hydrogen"
-              ? { thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } }
-              : {}),
           },
         })
       );
@@ -445,9 +573,6 @@ async function startServer() {
           contents: prompt,
           config: {
             systemInstruction,
-            ...(modelName === "gemini-4-hydrogen"
-              ? { thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } }
-              : {}),
             responseMimeType: "application/json",
             responseSchema: {
               type: Type.OBJECT,
@@ -486,11 +611,16 @@ async function startServer() {
         })
       );
 
-      const raw = (response.text ?? "{}").trim();
-      const parsed = JSON.parse(raw) as { slides?: unknown[] };
-      if (!parsed.slides || !Array.isArray(parsed.slides) || parsed.slides.length === 0) {
+      const parsed = extractAndParseAiJson<{ slides?: unknown[] }>(response.text);
+      if (
+        !parsed ||
+        !parsed.slides ||
+        !Array.isArray(parsed.slides) ||
+        parsed.slides.length === 0
+      ) {
         res.status(502).json({
-          error: "Could not prepare visual blackboard steps right now.",
+          error:
+            "Could not prepare visual blackboard steps right now. Please try again.",
         });
         return;
       }
@@ -508,7 +638,7 @@ async function startServer() {
   });
 
   function isBoardCurriculumQuery(topic: string): boolean {
-    return /\b(board|punjab|pctb|federal|fbise|sindh|stbb|biek|kpk|kptbb|balochistan|btbb|ajk|cbse|ncert|icse|matric|fsc|ics|icom|class\s*\d+|grade\s*\d+|9th|10th|11th|12th|o[\s-]*level|a[\s-]*level|igcse|gcse|cambridge|syllabus|curriculum|textbook|book|css|pms|mdcat|ecat|neet|jee)\b/i.test(
+    return /\b(board|punjab|pctb|federal|fbise|sindh|stbb|biek|kpk|kptbb|balochistan|btbb|ajk|cbse|ncert|icse|matric|fsc|ics|icom|class\s*\d+|grade\s*\d+|(one|two|three|four|five|six|seven|eight|nine|ten|fifth|sixth|seventh|eighth|ninth|tenth)\s*(class|grade)|1st|2nd|3rd|4th|5th|6th|7th|8th|9th|10th|11th|12th|o[\s-]*level|a[\s-]*level|igcse|gcse|cambridge|syllabus|curriculum|textbook|book|css|pms|mdcat|ecat|neet|jee)\b/i.test(
       topic
     );
   }
@@ -573,11 +703,10 @@ async function startServer() {
       if (isBoardQuery) {
         try {
           const searchPromise = ai.models.generateContent({
-            model: "gemini-4-hydrogen",
+            model: "gemini-2.5-flash",
             contents: `Find the latest official 2025/2026 chapter-by-chapter textbook table of contents, unit titles, key SLOs, and board exam MCQ/numerical pattern for: "${cleanTopic}". Return a concise plain-text chapter list.`,
             config: {
               tools: [{ googleSearch: {} }],
-              thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
             },
           });
           const timeoutPromise = new Promise<null>((resolve) =>
@@ -620,9 +749,6 @@ async function startServer() {
           contents: prompt,
           config: {
             systemInstruction,
-            ...(modelName === "gemini-4-hydrogen"
-              ? { thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } }
-              : {}),
             responseMimeType: "application/json",
             responseSchema: {
               type: Type.OBJECT,
@@ -743,12 +869,14 @@ async function startServer() {
         })
       );
 
-      const rawJson = (response.text ?? "{}").trim();
-      const parsed = JSON.parse(rawJson);
+      const parsed = extractAndParseAiJson<{ modules?: unknown[] }>(
+        response.text
+      );
 
       if (!parsed || !Array.isArray(parsed.modules) || parsed.modules.length === 0) {
         res.status(502).json({
-          error: "Could not structure this course. Please try another topic.",
+          error:
+            "Could not structure this course right now. Please check internet or API key and try again.",
         });
         return;
       }
@@ -878,9 +1006,6 @@ async function startServer() {
           contents: `Generate a complete Beginner to Fluent language learning pack for ${cleanTargetName}.`,
           config: {
             systemInstruction,
-            ...(modelName === "gemini-4-hydrogen"
-              ? { thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } }
-              : {}),
             responseMimeType: "application/json",
             responseSchema: {
               type: Type.OBJECT,
@@ -916,13 +1041,90 @@ async function startServer() {
         })
       );
 
-      const raw = (response.text ?? "{}").trim();
-      const parsed = JSON.parse(raw);
+      const parsed = extractAndParseAiJson<{
+        scriptNote?: string;
+        alphabetBasics?: Array<{ symbol?: string; sound?: string; sample?: string }>;
+        beginner?: {
+          title?: string;
+          goal?: string;
+          phrases?: Array<{
+            native: string;
+            transliteration: string;
+            meaning: string;
+            contextTip: string;
+          }>;
+          quiz?: Array<{
+            prompt: string;
+            targetPhrase: string;
+            transliteration: string;
+            options: string[];
+            correctIndex: number;
+          }>;
+        };
+        elementary?: {
+          title?: string;
+          goal?: string;
+          phrases?: Array<{
+            native: string;
+            transliteration: string;
+            meaning: string;
+            contextTip: string;
+          }>;
+          quiz?: Array<{
+            prompt: string;
+            targetPhrase: string;
+            transliteration: string;
+            options: string[];
+            correctIndex: number;
+          }>;
+        };
+        intermediate?: {
+          title?: string;
+          goal?: string;
+          phrases?: Array<{
+            native: string;
+            transliteration: string;
+            meaning: string;
+            contextTip: string;
+          }>;
+          quiz?: Array<{
+            prompt: string;
+            targetPhrase: string;
+            transliteration: string;
+            options: string[];
+            correctIndex: number;
+          }>;
+        };
+        fluent?: {
+          title?: string;
+          goal?: string;
+          phrases?: Array<{
+            native: string;
+            transliteration: string;
+            meaning: string;
+            contextTip: string;
+          }>;
+          quiz?: Array<{
+            prompt: string;
+            targetPhrase: string;
+            transliteration: string;
+            options: string[];
+            correctIndex: number;
+          }>;
+        };
+      }>(response.text);
+      if (!parsed || !parsed.beginner) {
+        res.status(502).json({
+          error:
+            "Could not create this language pack right now. Please check internet or API key and try again.",
+        });
+        return;
+      }
       const code = cleanTargetCode || cleanTargetName.toLowerCase().slice(0, 4);
 
       const normalizeLevel = (
         lvl: "beginner" | "elementary" | "intermediate" | "fluent",
-        obj: {
+        obj?: {
           title?: string;
           goal?: string;
           phrases?: Array<{
@@ -1071,9 +1273,6 @@ async function startServer() {
           contents: `Book/Syllabus Title: "${cleanTitle}"\n\nUploaded Content:\n${cleanBookText}`,
           config: {
             systemInstruction,
-            ...(modelName === "gemini-4-hydrogen"
-              ? { thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } }
-              : {}),
             responseMimeType: "application/json",
             responseSchema: {
               type: Type.OBJECT,
@@ -1184,8 +1383,9 @@ async function startServer() {
         })
       );
 
-      const rawJson = (response.text ?? "{}").trim();
-      const parsed = JSON.parse(rawJson);
+      const parsed = extractAndParseAiJson<{ modules?: unknown[] }>(
+        response.text
+      );
       if (!parsed || !Array.isArray(parsed.modules) || parsed.modules.length === 0) {
         res.status(502).json({
           error: "Could not structure lessons from uploaded book.",
@@ -1203,6 +1403,29 @@ async function startServer() {
       res.status(status).json({ error: message });
     }
   });
+
+  // Ensure /api/* routes always return valid JSON (never HTML or raw text 404s)
+  app.use("/api", (_req, res) => {
+    res.status(404).json({ error: "API endpoint not found." });
+  });
+
+  app.use(
+    (
+      err: unknown,
+      req: express.Request,
+      res: express.Response,
+      next: express.NextFunction
+    ) => {
+      if (req.path.startsWith("/api")) {
+        console.error("API middleware error:", err);
+        res.status(400).json({
+          error: "Invalid request or temporary connection issue. Please try again.",
+        });
+        return;
+      }
+      next(err);
+    }
+  );
 
   if (process.env.NODE_ENV !== "production") {
     const { createServer: createViteServer } = await import("vite");

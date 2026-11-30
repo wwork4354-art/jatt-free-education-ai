@@ -4,7 +4,6 @@ import {
   MoreVertical,
   PlusSquare,
   Share,
-  Smartphone,
   X,
 } from "lucide-react";
 import { Language } from "../types/education";
@@ -42,9 +41,13 @@ export function PWAInstallBanner({ language }: PWAInstallBannerProps) {
       >
         <div className="max-w-6xl mx-auto px-3 sm:px-6 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
           <div className="flex items-center gap-2.5 min-w-0">
-            <span className="w-9 h-9 rounded-xl bg-[#0f2942] text-emerald-300 flex items-center justify-center shrink-0">
-              <Smartphone className="w-5 h-5" aria-hidden="true" />
-            </span>
+            <img
+              src="/icon.svg"
+              alt="Jatt Free Education AI"
+              width={36}
+              height={36}
+              className="w-9 h-9 rounded-xl shrink-0 border border-[#0f2942]/10"
+            />
             <div className="min-w-0">
               <p className="text-xs sm:text-sm font-bold text-[#0f2942] leading-tight truncate">
                 {copy.pwaBannerTitle}
@@ -90,9 +93,13 @@ export function PWAInstallBanner({ language }: PWAInstallBannerProps) {
           <div className="w-full max-w-md rounded-2xl bg-white border border-slate-200 p-5 sm:p-6 space-y-4 text-slate-900">
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-center gap-2.5">
-                <span className="w-10 h-10 rounded-xl bg-[#0f2942] text-emerald-300 flex items-center justify-center shrink-0">
-                  <Smartphone className="w-5 h-5" aria-hidden="true" />
-                </span>
+                <img
+                  src="/icon.svg"
+                  alt="Jatt Free Education AI"
+                  width={40}
+                  height={40}
+                  className="w-10 h-10 rounded-xl shrink-0"
+                />
                 <div>
                   <h3
                     id="pwa-guide-heading"
@@ -121,17 +128,10 @@ export function PWAInstallBanner({ language }: PWAInstallBannerProps) {
                   1
                 </span>
                 <div className="flex items-center gap-2 text-sm text-slate-800 leading-snug pt-0.5">
-                  {isIOS ? (
-                    <Share
-                      className="w-4 h-4 text-emerald-700 shrink-0"
-                      aria-hidden="true"
-                    />
-                  ) : (
-                    <MoreVertical
-                      className="w-4 h-4 text-emerald-700 shrink-0"
-                      aria-hidden="true"
-                    />
-                  )}
+                  <span className="inline-flex items-center gap-1 shrink-0 text-emerald-700">
+                    <MoreVertical className="w-4 h-4" aria-hidden="true" />
+                    <Share className="w-4 h-4" aria-hidden="true" />
+                  </span>
                   <span>{isIOS ? copy.pwaIosStep1 : copy.pwaChromeStep1}</span>
                 </div>
               </div>
