@@ -36,7 +36,7 @@ export interface GeneratedCoursePayload {
 }
 
 const GROQ_ENDPOINT = "https://api.groq.com/openai/v1/chat/completions";
-const GROQ_MODELS = ["llama-3.3-70b-versatile", "llama-3.1-8b-instant"] as const;
+const GROQ_MODELS = ["openai/gpt-oss-120b", "llama-3.1-8b-instant"] as const;
 const OPENROUTER_ENDPOINT = "https://openrouter.ai/api/v1/chat/completions";
 const OPENROUTER_MODELS = [
   "meta-llama/llama-3.3-70b-instruct:free",
