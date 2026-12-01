@@ -44,40 +44,30 @@ const OPENROUTER_MODELS = [
 ] as const;
 const GEMINI_MODELS = ["gemini-2.5-flash", "gemini-3.1-flash-lite"] as const;
 
-function getGroqApiKey(): string {
-  const raw = (import.meta.env.VITE_GROQ_API_KEY as string | undefined) ?? "";
-  const trimmed = raw.trim();
-  if (!trimmed || trimmed.startsWith("MY_") || trimmed === "YOUR_GROQ_API_KEY") {
+function normalizeEnvKey(raw: string | undefined, placeholders: string[]): string {
+  const trimmed = (raw ?? "")
+    .trim()
+    .replace(/^["']|["']$/g, "")
+    .trim();
+  if (!trimmed || trimmed.startsWith("MY_") || placeholders.includes(trimmed)) {
     return "";
   }
   return trimmed;
+}
+
+function getGroqApiKey(): string {
+  const raw = import.meta.env.VITE_GROQ_API_KEY as string | undefined;
+  return normalizeEnvKey(raw, ["YOUR_GROQ_API_KEY"]);
 }
 
 function getOpenRouterApiKey(): string {
-  const raw =
-    (import.meta.env.VITE_OPENROUTER_API_KEY as string | undefined) ?? "";
-  const trimmed = raw.trim();
-  if (
-    !trimmed ||
-    trimmed.startsWith("MY_") ||
-    trimmed === "YOUR_OPENROUTER_API_KEY"
-  ) {
-    return "";
-  }
-  return trimmed;
+  const raw = import.meta.env.VITE_OPENROUTER_API_KEY as string | undefined;
+  return normalizeEnvKey(raw, ["YOUR_OPENROUTER_API_KEY"]);
 }
 
 function getGeminiApiKey(): string {
-  const raw = (import.meta.env.VITE_GEMINI_API_KEY as string | undefined) ?? "";
-  const trimmed = raw.trim();
-  if (
-    !trimmed ||
-    trimmed.startsWith("MY_") ||
-    trimmed === "YOUR_GEMINI_API_KEY"
-  ) {
-    return "";
-  }
-  return trimmed;
+  const raw = import.meta.env.VITE_GEMINI_API_KEY as string | undefined;
+  return normalizeEnvKey(raw, ["YOUR_GEMINI_API_KEY"]);
 }
 
 export function hasClientAiKeys(): boolean {
@@ -178,6 +168,7 @@ async function callOpenAiCompatibleChat(params: {
 
   messages.push({ role: "user", content: params.userPrompt });
 
+  const cleanApiKey = params.apiKey.trim();
   let lastError: unknown;
   for (const model of params.models) {
     const executeRequest = async (useJsonObjectMode: boolean) => {
@@ -187,7 +178,7 @@ async function callOpenAiCompatibleChat(params: {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
-            Authorization: `Bearer ${params.apiKey}`,
+            Authorization: `Bearer ${cleanApiKey}`,
             ...(params.extraHeaders ?? {}),
           },
           body: JSON.stringify({
@@ -212,7 +203,13 @@ async function callOpenAiCompatibleChat(params: {
       if (!res.ok) {
         const errCode = parsed?.error?.code ?? "";
         const errMsg =
-          parsed?.error?.message ?? `${params.providerLabel} HTTP ${res.status}`;
+          parsed?.error?.message ??
+          (rawText ? rawText.slice(0, 500) : `${params.providerLabel} HTTP ${res.status}`);
+        console.error(
+          `[${params.providerLabel}] API error (${res.status}) for model "${model}" at ${params.endpoint}:`,
+          errMsg,
+          rawText
+        );
         const error = new Error(errMsg) as Error & {
           status?: number;
           code?: string;
@@ -224,6 +221,10 @@ async function callOpenAiCompatibleChat(params: {
 
       const content = parsed?.choices?.[0]?.message?.content?.trim();
       if (!content) {
+        console.error(
+          `[${params.providerLabel}] Empty completion payload for model "${model}":`,
+          rawText
+        );
         throw new Error(`Empty response from ${params.providerLabel}.`);
       }
       return content;
@@ -242,6 +243,10 @@ async function callOpenAiCompatibleChat(params: {
       }
     } catch (err: unknown) {
       lastError = err;
+      console.error(
+        `[${params.providerLabel}] Request failed for model "${model}":`,
+        err instanceof Error ? err.message : err
+      );
       const status = (err as { status?: number })?.status;
       // Do not retry secondary model on invalid API key (401/403)
       if (status === 401 || status === 403) {
@@ -390,7 +395,14 @@ async function callGeminiText(params: {
       }>(rawText);
 
       if (!res.ok) {
-        const msg = parsed?.error?.message ?? `Gemini HTTP ${res.status}`;
+        const msg =
+          parsed?.error?.message ??
+          (rawText ? rawText.slice(0, 500) : `Gemini HTTP ${res.status}`);
+        console.error(
+          `[Gemini] API error (${res.status}) for model "${model}":`,
+          msg,
+          rawText
+        );
         const shouldFallback =
           res.status === 404 || res.status === 429 || res.status === 503;
         lastError = new Error(msg);
@@ -407,12 +419,17 @@ async function callGeminiText(params: {
           .trim() ?? "";
 
       if (!text) {
+        console.error(`[Gemini] Empty response for model "${model}":`, rawText);
         lastError = new Error("Empty response from Gemini.");
         continue;
       }
       return text;
     } catch (err: unknown) {
       lastError = err;
+      console.error(
+        `[Gemini] Request failed for model "${model}":`,
+        err instanceof Error ? err.message : err
+      );
     }
   }
 
@@ -639,7 +656,8 @@ export async function generateCourseClient(params: {
         timeoutMs: 30_000,
       });
       return { ok: true, course };
-    } catch {
+    } catch (err: unknown) {
+      console.error("[aiClient] generateCourseClient failed:", err);
       return { ok: false, error: params.fallbackError };
     }
   }
@@ -665,6 +683,11 @@ export async function generateCourseClient(params: {
   );
 
   if (!result.ok || !result.data?.course) {
+    console.error(
+      "[aiClient] No client VITE_* API keys found and /api/generate-course fallback failed:",
+      result.status,
+      result.error
+    );
     return { ok: false, error: result.error || params.fallbackError };
   }
   return { ok: true, course: result.data.course };
@@ -710,7 +733,8 @@ export async function generateCourseFromBookClient(params: {
         timeoutMs: 30_000,
       });
       return { ok: true, course };
-    } catch {
+    } catch (err: unknown) {
+      console.error("[aiClient] generateCourseFromBookClient failed:", err);
       return { ok: false, error: params.fallbackError };
     }
   }
@@ -736,6 +760,11 @@ export async function generateCourseFromBookClient(params: {
   );
 
   if (!result.ok || !result.data?.course) {
+    console.error(
+      "[aiClient] /api/generate-course-from-book fallback failed:",
+      result.status,
+      result.error
+    );
     return { ok: false, error: result.error || params.fallbackError };
   }
   return { ok: true, course: result.data.course };
@@ -800,7 +829,8 @@ export async function askTutorClient(params: {
         return { ok: false, error: params.fallbackError };
       }
       return { ok: true, answer: safeAnswer };
-    } catch {
+    } catch (err: unknown) {
+      console.error("[aiClient] askTutorClient failed:", err);
       return { ok: false, error: params.fallbackError };
     }
   }
@@ -824,6 +854,11 @@ export async function askTutorClient(params: {
   );
 
   if (!result.ok || !result.data?.answer) {
+    console.error(
+      "[aiClient] /api/tutor fallback failed:",
+      result.status,
+      result.error
+    );
     return { ok: false, error: result.error || params.fallbackError };
   }
   return { ok: true, answer: sanitizeTutorOutput(result.data.answer, 2500) };
@@ -909,7 +944,8 @@ export async function generateBlackboardClient(params: {
       }));
 
       return { ok: true, slides: safeSlides };
-    } catch {
+    } catch (err: unknown) {
+      console.error("[aiClient] generateBlackboardClient failed:", err);
       return { ok: false, error: params.fallbackError };
     }
   }
@@ -934,6 +970,11 @@ export async function generateBlackboardClient(params: {
   );
 
   if (!result.ok || !result.data?.slides?.length) {
+    console.error(
+      "[aiClient] /api/generate-blackboard fallback failed:",
+      result.status,
+      result.error
+    );
     return { ok: false, error: result.error || params.fallbackError };
   }
   return { ok: true, slides: result.data.slides };
@@ -1088,7 +1129,8 @@ export async function generateLanguagePackClient(params: {
       };
 
       return { ok: true, pack };
-    } catch {
+    } catch (err: unknown) {
+      console.error("[aiClient] generateLanguagePackClient failed:", err);
       return { ok: false, error: params.fallbackError };
     }
   }
@@ -1114,6 +1156,11 @@ export async function generateLanguagePackClient(params: {
   );
 
   if (!result.ok || !result.data?.pack) {
+    console.error(
+      "[aiClient] /api/generate-language-pack fallback failed:",
+      result.status,
+      result.error
+    );
     return { ok: false, error: result.error || params.fallbackError };
   }
   return { ok: true, pack: result.data.pack };
@@ -1142,7 +1189,8 @@ export async function extractPdfTextClient(params: {
         return { ok: true, text: safeText };
       }
       return { ok: false, error: params.fallbackError };
-    } catch {
+    } catch (err: unknown) {
+      console.error("[aiClient] extractPdfTextClient failed:", err);
       return { ok: false, error: params.fallbackError };
     }
   }
@@ -1166,6 +1214,11 @@ export async function extractPdfTextClient(params: {
   );
 
   if (!result.ok || !result.data?.text) {
+    console.error(
+      "[aiClient] /api/extract-pdf-text fallback failed:",
+      result.status,
+      result.error
+    );
     return { ok: false, error: result.error || params.fallbackError };
   }
   return { ok: true, text: sanitizeTutorOutput(result.data.text, 20_000) };
