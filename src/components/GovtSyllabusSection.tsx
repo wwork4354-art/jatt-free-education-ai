@@ -20,7 +20,7 @@ import {
   extractTextFromPdfBuffer,
 } from "../utils/bookParser";
 import { hasSuspiciousPayload, sanitizeTextInput } from "../utils/security";
-import { safeFetchJson } from "../utils/safeFetch";
+import { extractPdfTextClient } from "../utils/aiClient";
 
 const MAX_BOOK_FILE_BYTES = 3.5 * 1024 * 1024;
 const ALLOWED_EXTENSIONS = new Set(["txt", "md", "csv", "pdf"]);
@@ -114,23 +114,13 @@ export function GovtSyllabusSection({
             setLocalError(copy.govtBookPdfOfflineHint);
           } else {
             const pdfBase64 = arrayBufferToBase64(buffer);
-            const result = await safeFetchJson<{
-              text?: string;
-              error?: string;
-            }>(
-              "/api/extract-pdf-text",
-              {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({
-                  fileName: sanitizeTextInput(file.name, 100),
-                  pdfBase64,
-                }),
-              },
-              copy.govtBookPdfOfflineHint
-            );
-            if (result.ok && result.data?.text) {
-              extracted = cleanBookRawText(result.data.text);
+            const result = await extractPdfTextClient({
+              fileName: sanitizeTextInput(file.name, 100),
+              pdfBase64,
+              fallbackError: copy.govtBookPdfOfflineHint,
+            });
+            if (result.ok && result.text) {
+              extracted = cleanBookRawText(result.text);
             } else if (result.error) {
               setLocalError(result.error);
             }

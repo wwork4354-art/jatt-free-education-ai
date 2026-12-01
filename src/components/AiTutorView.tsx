@@ -26,7 +26,7 @@ import {
   sanitizeTextInput,
   sanitizeTutorOutput,
 } from "../utils/security";
-import { safeFetchJson } from "../utils/safeFetch";
+import { askTutorClient, generateBlackboardClient } from "../utils/aiClient";
 
 const VisualBlackboard = lazy(() =>
   import("./VisualBlackboard").then((m) => ({ default: m.VisualBlackboard }))
@@ -171,36 +171,29 @@ export function AiTutorView({
     setLoading(true);
 
     try {
-      const result = await safeFetchJson<{ answer?: string; error?: string }>(
-        "/api/tutor",
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            question: trimmed,
-            language,
-            languageName: langMeta.name,
-            nativeLanguageName: langMeta.nativeName,
-            lessonContext: lessonContext
-              ? sanitizeTextInput(lessonContext, 160)
-              : undefined,
-            bookExcerpt: bookContext
-              ? sanitizeTutorOutput(bookContext.content, 3200)
-              : undefined,
-            history: nextMessages.slice(-6).map((m) => ({
-              role: m.role,
-              text: sanitizeTutorOutput(m.text, 350),
-            })),
-          }),
-        },
-        copy.apiNetworkFriendlyError
-      );
+      const result = await askTutorClient({
+        question: trimmed,
+        language,
+        languageName: langMeta.name,
+        nativeLanguageName: langMeta.nativeName,
+        lessonContext: lessonContext
+          ? sanitizeTextInput(lessonContext, 160)
+          : undefined,
+        bookExcerpt: bookContext
+          ? sanitizeTutorOutput(bookContext.content, 3200)
+          : undefined,
+        history: nextMessages.slice(-6).map((m) => ({
+          role: m.role,
+          text: sanitizeTutorOutput(m.text, 350),
+        })),
+        fallbackError: copy.apiNetworkFriendlyError,
+      });
 
-      if (!result.ok || !result.data?.answer) {
+      if (!result.ok || !result.answer) {
         throw new Error(result.error || copy.apiNetworkFriendlyError);
       }
 
-      const safeAnswer = sanitizeTutorOutput(result.data.answer, 2500);
+      const safeAnswer = sanitizeTutorOutput(result.answer, 2500);
       const aiMsg: TutorMessage = {
         id: `a-${Date.now()}`,
         role: "assistant",
@@ -262,28 +255,18 @@ export function AiTutorView({
 
     setBoardLoading(true);
     try {
-      const result = await safeFetchJson<{
-        slides?: BlackboardSlide[];
-        error?: string;
-      }>(
-        "/api/generate-blackboard",
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            topic: cleanTopic,
-            contextText: safeContext,
-            language,
-            languageName: langMeta.name,
-            nativeLanguageName: langMeta.nativeName,
-          }),
-        },
-        copy.apiNetworkFriendlyError
-      );
-      if (!result.ok || !result.data?.slides?.length) {
+      const result = await generateBlackboardClient({
+        topic: cleanTopic,
+        contextText: safeContext,
+        language,
+        languageName: langMeta.name,
+        nativeLanguageName: langMeta.nativeName,
+        fallbackError: copy.apiNetworkFriendlyError,
+      });
+      if (!result.ok || !result.slides?.length) {
         throw new Error(result.error || copy.apiNetworkFriendlyError);
       }
-      setActiveBoard({ topic: cleanTopic, slides: result.data.slides });
+      setActiveBoard({ topic: cleanTopic, slides: result.slides });
     } catch {
       const fallbackSlides = buildOfflineBlackboardFromText(
         cleanTopic,

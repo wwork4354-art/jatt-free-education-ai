@@ -33,7 +33,7 @@ import {
   saveLanguageLevelCompleted,
 } from "../utils/storage";
 import { checkClientCooldown } from "../utils/security";
-import { safeFetchJson } from "../utils/safeFetch";
+import { generateLanguagePackClient } from "../utils/aiClient";
 
 interface SpeechRecognitionInstance {
   lang: string;
@@ -282,36 +282,26 @@ export function LearnLanguageSection({ language }: LearnLanguageSectionProps) {
 
     setIsGeneratingPack(true);
     try {
-      const result = await safeFetchJson<{
-        pack?: LanguageLearningPack;
-        error?: string;
-      }>(
-        "/api/generate-language-pack",
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            targetCode: meta.code,
-            targetName: meta.name,
-            targetNativeName: meta.nativeName,
-            speechCode: meta.speechCode,
-            isRtl: meta.isRtl,
-            uiLanguageName: uiLangMeta.name,
-          }),
-        },
-        copy.apiNetworkFriendlyError
-      );
-      if (!result.ok || !result.data?.pack) {
+      const result = await generateLanguagePackClient({
+        targetCode: meta.code,
+        targetName: meta.name,
+        targetNativeName: meta.nativeName,
+        speechCode: meta.speechCode,
+        isRtl: meta.isRtl,
+        uiLanguageName: uiLangMeta.name,
+        fallbackError: copy.apiNetworkFriendlyError,
+      });
+      if (!result.ok || !result.pack) {
         throw new Error(result.error || copy.apiNetworkFriendlyError);
       }
 
       const updated = [
-        result.data.pack,
+        result.pack,
         ...customPacks.filter((p) => p.code !== code),
       ];
       setCustomPacks(updated);
       saveCustomLanguagePacks(updated);
-      openLanguageLesson(result.data.pack);
+      openLanguageLesson(result.pack);
     } catch (err: unknown) {
       setPackError(
         err instanceof Error && err.message
