@@ -38,6 +38,29 @@ export interface LessonNoteContent {
   exampleBody: string;
 }
 
+export interface TextbookSection {
+  heading: string;
+  body: string;
+  bullets?: string[];
+}
+
+export interface TextbookPracticeQuestion {
+  question: string;
+  answerHint: string;
+}
+
+export interface TextbookChapter {
+  chapterTitle: string;
+  learningObjectives: string[];
+  sections: TextbookSection[];
+  realLifeExamplesTitle: string;
+  realLifeExamplesBody: string;
+  keyFormulasAndDefinitions: Array<{ term: string; detail: string }>;
+  revisionSummary: string;
+  practiceQuestions: TextbookPracticeQuestion[];
+  isAiGenerated?: boolean;
+}
+
 export interface QuizQuestion {
   id: string;
   question: LocalizedText;
@@ -72,6 +95,12 @@ export interface Lesson {
     roman?: BlackboardSlide[];
     ur?: BlackboardSlide[];
     dynamic?: BlackboardSlide[];
+  };
+  textbookChapter?: {
+    en?: TextbookChapter;
+    roman?: TextbookChapter;
+    ur?: TextbookChapter;
+    dynamic?: TextbookChapter;
   };
   quiz: QuizQuestion[];
 }

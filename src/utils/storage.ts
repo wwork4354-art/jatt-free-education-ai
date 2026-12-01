@@ -5,6 +5,7 @@ import {
   LanguageLearningPack,
   LanguageProficiencyLevel,
   OfflineSavedLesson,
+  TextbookChapter,
   TutorMessage,
   UploadedBookRecord,
 } from "../types/education";
@@ -25,6 +26,7 @@ const KEYS = {
   CUSTOM_LANG_PACKS: "taleempocket_custom_lang_packs_v1",
   LANG_PROGRESS: "taleempocket_lang_progress_v1",
   UPLOADED_BOOKS: "taleempocket_uploaded_books_v1",
+  TEXTBOOK_CACHE: "taleempocket_textbook_cache_v1",
 };
 
 const VALID_LEVELS = new Set<LanguageProficiencyLevel>([
@@ -294,12 +296,14 @@ export function getOfflineStorageKb(): number {
     const customRaw = localStorage.getItem(KEYS.GENERATED_COURSES) ?? "";
     const langRaw = localStorage.getItem(KEYS.CUSTOM_LANG_PACKS) ?? "";
     const booksRaw = localStorage.getItem(KEYS.UPLOADED_BOOKS) ?? "";
+    const textbookRaw = localStorage.getItem(KEYS.TEXTBOOK_CACHE) ?? "";
     const bytes =
       (notesRaw.length +
         certsRaw.length +
         customRaw.length +
         langRaw.length +
-        booksRaw.length) *
+        booksRaw.length +
+        textbookRaw.length) *
       2;
     return Math.max(1, Math.round(bytes / 1024));
   } catch {
@@ -425,4 +429,68 @@ export function saveLanguageLevelCompleted(
     // ignore
   }
   return updated;
+}
+
+interface CachedTextbookEntry {
+  cacheKey: string;
+  chapter: TextbookChapter;
+}
+
+export function loadCachedTextbookChapter(
+  lessonId: string,
+  language: Language
+): TextbookChapter | null {
+  try {
+    const safeId = sanitizeTextInput(lessonId, 100);
+    const safeLang = sanitizeTextInput(language, 16);
+    if (!safeId || !safeLang) return null;
+    const cacheKey = `${safeId}::${safeLang}`;
+    const parsed = safeParseJson<CachedTextbookEntry[]>(
+      localStorage.getItem(KEYS.TEXTBOOK_CACHE)
+    );
+    if (!Array.isArray(parsed)) return null;
+    const match = parsed.find(
+      (entry) =>
+        entry &&
+        typeof entry === "object" &&
+        entry.cacheKey === cacheKey &&
+        entry.chapter &&
+        typeof entry.chapter.chapterTitle === "string"
+    );
+    return match ? match.chapter : null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveCachedTextbookChapter(
+  lessonId: string,
+  language: Language,
+  chapter: TextbookChapter
+): void {
+  try {
+    const safeId = sanitizeTextInput(lessonId, 100);
+    const safeLang = sanitizeTextInput(language, 16);
+    if (!safeId || !safeLang) return;
+    const cacheKey = `${safeId}::${safeLang}`;
+    const existing = safeParseJson<CachedTextbookEntry[]>(
+      localStorage.getItem(KEYS.TEXTBOOK_CACHE)
+    );
+    const list = Array.isArray(existing)
+      ? existing.filter(
+          (entry) =>
+            entry &&
+            typeof entry === "object" &&
+            typeof entry.cacheKey === "string" &&
+            entry.cacheKey !== cacheKey
+        )
+      : [];
+    const updated: CachedTextbookEntry[] = [
+      { cacheKey, chapter },
+      ...list,
+    ].slice(0, 12);
+    localStorage.setItem(KEYS.TEXTBOOK_CACHE, JSON.stringify(updated));
+  } catch {
+    // ignore storage quota errors on low-RAM phones
+  }
 }

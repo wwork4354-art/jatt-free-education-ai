@@ -11,8 +11,10 @@ import {
   EyeOff,
   MessageSquareText,
   MonitorPlay,
+  Pause,
   Play,
   RotateCcw,
+  Square,
   Volume2,
   VolumeX,
   XCircle,
@@ -23,19 +25,38 @@ import {
   Course,
   Language,
   Lesson,
+  TextbookChapter,
 } from "../types/education";
 import { CATEGORIES } from "../data/curriculum";
 import { getUiCopy } from "../data/translations";
 import { getWorldLanguage } from "../data/languages";
-import { getLessonNotes, getQuizOptions, getText } from "../utils/localize";
-import { speakText, stopSpeaking } from "../utils/speech";
+import {
+  getLessonNotes,
+  getLessonTextbookChapter,
+  getQuizOptions,
+  getText,
+} from "../utils/localize";
+import {
+  pauseSpeaking,
+  resumeSpeaking,
+  speakText,
+  stopSpeaking,
+} from "../utils/speech";
 import { getLessonBlackboardSlides } from "../utils/blackboardBuilder";
+import { buildFallbackTextbookChapter } from "../utils/textbookBuilder";
+import {
+  loadCachedTextbookChapter,
+  saveCachedTextbookChapter,
+} from "../utils/storage";
+import { generateTextbookChapterClient } from "../utils/aiClient";
 import {
   getSafeYouTubeEmbedUrl,
   getSafeYouTubeSearchUrl,
   getSafeYouTubeThumbUrl,
   sanitizeDisplayName,
 } from "../utils/security";
+import { LessonVisualDiagrams } from "./LessonVisualDiagrams";
+import { LessonTextbookSection } from "./LessonTextbookSection";
 
 const VisualBlackboard = lazy(() =>
   import("./VisualBlackboard").then((m) => ({ default: m.VisualBlackboard }))
@@ -46,7 +67,7 @@ interface LessonViewProps {
   course: Course;
   lesson: Lesson;
   isSavedOffline: boolean;
-  onToggleSaveOffline: () => void;
+  onToggleSaveOffline: (activeChapter?: TextbookChapter) => void;
   onBack: () => void;
   onAskTutorWithContext: (contextTitle: string, notesSummary: string) => void;
   bestScore?: number;
@@ -87,6 +108,22 @@ export function LessonView({
   const [thumbFailed, setThumbFailed] = useState(false);
   const [readingNotes, setReadingNotes] = useState(false);
 
+  // AI Voice Teacher ("AI Bol Kar Samjhaye") controls
+  const [voiceState, setVoiceState] = useState<"idle" | "playing" | "paused">(
+    "idle"
+  );
+  const [voiceSpeed, setVoiceSpeed] = useState<0.8 | 1 | 1.2>(1);
+
+  // Full Written Textbook Chapter state
+  const [textbookChapter, setTextbookChapter] = useState<TextbookChapter>(() => {
+    const preStored = getLessonTextbookChapter(lesson.textbookChapter, language);
+    if (preStored) return preStored;
+    const cached = loadCachedTextbookChapter(lesson.id, language);
+    if (cached) return cached;
+    return buildFallbackTextbookChapter(lesson, course, language);
+  });
+  const [isGeneratingTextbook, setIsGeneratingTextbook] = useState(false);
+
   // Quiz state
   const [answers, setAnswers] = useState<Record<string, number>>({});
   const [submitted, setSubmitted] = useState(false);
@@ -95,23 +132,11 @@ export function LessonView({
     null
   );
 
-  useEffect(() => {
-    setMediaMode(offlineReaderMode ? "blackboard" : "video");
-    setVideoLoaded(false);
-    setThumbFailed(false);
-    setAnswers({});
-    setSubmitted(false);
-    setGeneratedCert(null);
-    setStudentName("");
-    setReadingNotes(false);
-    stopSpeaking();
-    return () => stopSpeaking();
-  }, [lesson.id, offlineReaderMode]);
-
   const categoryMeta = CATEGORIES.find((c) => c.id === course.categoryId);
   const notes = getLessonNotes(lesson.notes, language);
   const lessonTitle = getText(lesson.title, language);
   const courseTitle = getText(course.title, language);
+  const lessonSummary = getText(lesson.summary, language);
   const blackboardSlides = getLessonBlackboardSlides(lesson, language);
   const isCuratedEnglishFallback =
     !course.generatedLanguageCode &&
@@ -125,6 +150,92 @@ export function LessonView({
       : langMeta;
   const effectiveSpeechCode = effectiveLangMeta.speechCode;
   const effectiveFallbackSpeechCode = effectiveLangMeta.fallbackSpeechCode;
+
+  useEffect(() => {
+    setMediaMode(offlineReaderMode ? "blackboard" : "video");
+    setVideoLoaded(false);
+    setThumbFailed(false);
+    setAnswers({});
+    setSubmitted(false);
+    setGeneratedCert(null);
+    setStudentName("");
+    setReadingNotes(false);
+    setVoiceState("idle");
+    stopSpeaking();
+    return () => stopSpeaking();
+  }, [lesson.id, offlineReaderMode]);
+
+  useEffect(() => {
+    let cancelled = false;
+    const preStored = getLessonTextbookChapter(lesson.textbookChapter, language);
+    if (preStored) {
+      setTextbookChapter(preStored);
+      setIsGeneratingTextbook(false);
+      return;
+    }
+
+    const cached = loadCachedTextbookChapter(lesson.id, language);
+    if (cached) {
+      setTextbookChapter(cached);
+      setIsGeneratingTextbook(false);
+      return;
+    }
+
+    const fallbackChapter = buildFallbackTextbookChapter(lesson, course, language);
+    setTextbookChapter(fallbackChapter);
+
+    const canFetchOnline =
+      !offlineReaderMode &&
+      (typeof navigator === "undefined" || navigator.onLine);
+
+    if (!canFetchOnline) {
+      setIsGeneratingTextbook(false);
+      return;
+    }
+
+    setIsGeneratingTextbook(true);
+    void generateTextbookChapterClient({
+      courseTitle,
+      lessonTitle,
+      summary: lessonSummary,
+      overview: notes.overview,
+      keyPoints: notes.keyPoints,
+      educationLevel: course.educationLevel,
+      language,
+      languageName: effectiveLangMeta.name,
+      nativeLanguageName: effectiveLangMeta.nativeName,
+      fallbackError: copy.apiNetworkFriendlyError,
+    })
+      .then((res) => {
+        if (cancelled) return;
+        if (res.ok && res.chapter) {
+          setTextbookChapter(res.chapter);
+          saveCachedTextbookChapter(lesson.id, language, res.chapter);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setIsGeneratingTextbook(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    lesson,
+    course,
+    language,
+    offlineReaderMode,
+    courseTitle,
+    lessonTitle,
+    lessonSummary,
+    notes.overview,
+    notes.keyPoints,
+    effectiveLangMeta.name,
+    effectiveLangMeta.nativeName,
+    copy.apiNetworkFriendlyError,
+  ]);
 
   const totalQuestions = lesson.quiz.length;
   const answeredCount = Object.keys(answers).length;
@@ -156,6 +267,70 @@ export function LessonView({
     setGeneratedCert(cert);
   };
 
+  const buildFullTeacherSpeech = (): string => {
+    const sectionText = textbookChapter.sections
+      .map((s) => `${s.heading}. ${s.body}`)
+      .join(". ");
+    const formulasText = textbookChapter.keyFormulasAndDefinitions
+      .map((f) => `${f.term}: ${f.detail}`)
+      .join(". ");
+
+    return [
+      textbookChapter.chapterTitle || lessonTitle,
+      notes.overview,
+      textbookChapter.learningObjectives.join(". "),
+      sectionText,
+      `${textbookChapter.realLifeExamplesTitle}: ${textbookChapter.realLifeExamplesBody}`,
+      formulasText,
+      textbookChapter.revisionSummary,
+    ]
+      .filter(Boolean)
+      .join(". ");
+  };
+
+  const startVoiceTeacher = (rateOverride?: 0.8 | 1 | 1.2) => {
+    const rate = rateOverride ?? voiceSpeed;
+    const fullText = buildFullTeacherSpeech();
+    setReadingNotes(false);
+    const started = speakText(
+      fullText,
+      effectiveSpeechCode,
+      () => setVoiceState("idle"),
+      rate,
+      effectiveFallbackSpeechCode
+    );
+    if (started) {
+      setVoiceState("playing");
+    }
+  };
+
+  const handleVoicePlayPause = () => {
+    if (voiceState === "playing") {
+      pauseSpeaking();
+      setVoiceState("paused");
+      return;
+    }
+    if (voiceState === "paused") {
+      resumeSpeaking();
+      setVoiceState("playing");
+      return;
+    }
+    startVoiceTeacher();
+  };
+
+  const handleVoiceStop = () => {
+    stopSpeaking();
+    setVoiceState("idle");
+    setReadingNotes(false);
+  };
+
+  const handleVoiceSpeedChange = (newSpeed: 0.8 | 1 | 1.2) => {
+    setVoiceSpeed(newSpeed);
+    if (voiceState === "playing") {
+      startVoiceTeacher(newSpeed);
+    }
+  };
+
   const handleToggleListenNotes = () => {
     if (readingNotes) {
       stopSpeaking();
@@ -163,6 +338,7 @@ export function LessonView({
       return;
     }
 
+    setVoiceState("idle");
     const fullText = [
       lessonTitle,
       notes.overview,
@@ -174,7 +350,7 @@ export function LessonView({
       fullText,
       effectiveSpeechCode,
       () => setReadingNotes(false),
-      0.95,
+      voiceSpeed,
       effectiveFallbackSpeechCode
     );
     if (started) {
@@ -286,10 +462,84 @@ export function LessonView({
         </section>
       )}
 
+      {/* AI Voice Teacher ("AI Bol Kar Samjhaye" - Listen Mode) */}
+      <section
+        aria-label={copy.aiVoiceTeacherHeading}
+        className="rounded-2xl bg-emerald-50 border border-emerald-200 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+      >
+        <div className="space-y-0.5">
+          <div className="inline-flex items-center gap-2 text-emerald-900">
+            <Volume2 className="w-4 h-4 text-emerald-700 shrink-0" aria-hidden="true" />
+            <span className="text-sm font-bold">{copy.aiVoiceTeacherHeading}</span>
+          </div>
+          <p className="text-xs text-emerald-800">
+            {effectiveLangMeta.nativeName} · {lessonTitle}
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={handleVoicePlayPause}
+            className="inline-flex items-center justify-center gap-2 min-h-[42px] px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs sm:text-sm transition-colors"
+          >
+            {voiceState === "playing" ? (
+              <>
+                <Pause className="w-4 h-4 shrink-0" aria-hidden="true" />
+                <span>{copy.voiceTeacherPauseBtn}</span>
+              </>
+            ) : voiceState === "paused" ? (
+              <>
+                <Play className="w-4 h-4 shrink-0 fill-current" aria-hidden="true" />
+                <span>{copy.voiceTeacherResumeBtn}</span>
+              </>
+            ) : (
+              <>
+                <Play className="w-4 h-4 shrink-0 fill-current" aria-hidden="true" />
+                <span>{copy.voiceTeacherListenBtn}</span>
+              </>
+            )}
+          </button>
+
+          {voiceState !== "idle" && (
+            <button
+              type="button"
+              onClick={handleVoiceStop}
+              aria-label={copy.voiceTeacherStopBtn}
+              className="inline-flex items-center justify-center gap-1.5 min-h-[42px] px-3 py-2 rounded-xl bg-white border border-rose-200 text-rose-700 hover:bg-rose-50 font-semibold text-xs sm:text-sm transition-colors"
+            >
+              <Square className="w-3.5 h-3.5 fill-current" aria-hidden="true" />
+              <span>{copy.voiceTeacherStopBtn}</span>
+            </button>
+          )}
+
+          <div
+            role="group"
+            aria-label={copy.voiceSpeedLabel}
+            className="inline-flex items-center rounded-xl bg-white border border-emerald-200 p-0.5"
+          >
+            {([0.8, 1, 1.2] as const).map((spd) => (
+              <button
+                key={spd}
+                type="button"
+                onClick={() => handleVoiceSpeedChange(spd)}
+                className={`min-h-[34px] px-2.5 rounded-lg text-xs font-bold tabular-nums transition-colors ${
+                  voiceSpeed === spd
+                    ? "bg-[#0f2942] text-white"
+                    : "text-slate-700 hover:bg-slate-100"
+                }`}
+              >
+                {spd}x
+              </button>
+            ))}
+          </div>
+        </div>
+      </section>
+
       {/* Mode Switcher: Watch YouTube Video vs AI Step-by-Step Practical Board */}
       <div
         role="group"
-        aria-label="Lesson visual mode"
+        aria-label={copy.videoSectionLabel}
         className="grid grid-cols-1 sm:grid-cols-2 gap-2 p-1.5 bg-slate-100 rounded-2xl border border-slate-200"
       >
         <button
@@ -321,7 +571,7 @@ export function LessonView({
           }`}
         >
           <Youtube className="w-4 h-4 shrink-0" aria-hidden="true" />
-          <span>{copy.watchYoutubeOption}</span>
+          <span>{copy.videoSectionLabel}</span>
         </button>
       </div>
 
@@ -477,7 +727,7 @@ export function LessonView({
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
         <button
           type="button"
-          onClick={onToggleSaveOffline}
+          onClick={() => onToggleSaveOffline(textbookChapter)}
           className={`inline-flex items-center justify-center gap-2 min-h-[48px] px-4 py-3 rounded-xl font-semibold text-sm transition-colors focus-visible:outline-2 focus-visible:outline-emerald-600 ${
             isSavedOffline
               ? "bg-emerald-50 text-emerald-800 border border-emerald-300 hover:bg-emerald-100"
@@ -589,6 +839,27 @@ export function LessonView({
           </p>
         </div>
       </section>
+
+      {/* Visual Learning: Educational Diagrams & Concept Illustrations */}
+      <LessonVisualDiagrams
+        language={language}
+        lessonTitle={lessonTitle}
+        subjectTag={getText(course.subjectTag, language)}
+        categoryId={course.categoryId}
+        keyPoints={notes.keyPoints}
+        blackboardSlides={blackboardSlides}
+        speechCode={effectiveSpeechCode}
+        fallbackSpeechCode={effectiveFallbackSpeechCode}
+      />
+
+      {/* Full Written Textbook ("Kitaab Ki Tarah Likha Hua Chapter") */}
+      <LessonTextbookSection
+        language={language}
+        chapter={textbookChapter}
+        isGenerating={isGeneratingTextbook}
+        isSavedOffline={isSavedOffline}
+        onToggleSaveOffline={() => onToggleSaveOffline(textbookChapter)}
+      />
 
       {/* Practice Quiz & Certificate Section */}
       <section

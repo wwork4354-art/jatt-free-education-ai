@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import {
   ArrowLeft,
   ArrowRight,
@@ -12,6 +12,8 @@ import {
   FileUp,
   GraduationCap,
   Loader2,
+  Mic,
+  MicOff,
   Search,
   Sparkles,
   Trash2,
@@ -53,6 +55,26 @@ const GovtSyllabusSection = lazy(() =>
     default: m.GovtSyllabusSection,
   }))
 );
+
+interface SpeechRecognitionInstance {
+  lang: string;
+  interimResults: boolean;
+  maxAlternatives: number;
+  onresult: ((event: SpeechRecognitionResultEventLike) => void) | null;
+  onerror: ((event: { error: string }) => void) | null;
+  onend: (() => void) | null;
+  start: () => void;
+  stop: () => void;
+}
+
+interface SpeechRecognitionResultEventLike {
+  results: ArrayLike<ArrayLike<{ transcript: string }>>;
+}
+
+interface WindowWithSpeech extends Window {
+  SpeechRecognition?: new () => SpeechRecognitionInstance;
+  webkitSpeechRecognition?: new () => SpeechRecognitionInstance;
+}
 
 interface HomeViewProps {
   language: Language;
@@ -146,10 +168,80 @@ export function HomeView({
 
   const [topicInput, setTopicInput] = useState("");
   const [inputWarning, setInputWarning] = useState<string | null>(null);
+  const [isListeningVoice, setIsListeningVoice] = useState(false);
   const [isBookUploaderOpen, setIsBookUploaderOpen] = useState(false);
   const [gradeFilter, setGradeFilter] = useState<
     "all" | "1-5" | "6-8" | "9-10"
   >("all");
+  const recognitionRef = useRef<SpeechRecognitionInstance | null>(null);
+
+  useEffect(() => {
+    return () => {
+      recognitionRef.current?.stop();
+    };
+  }, []);
+
+  const handleToggleVoiceSearch = () => {
+    if (isGeneratingCourse) return;
+
+    if (isListeningVoice) {
+      recognitionRef.current?.stop();
+      setIsListeningVoice(false);
+      return;
+    }
+
+    const speechWin = window as unknown as WindowWithSpeech;
+    const SpeechRec =
+      speechWin.SpeechRecognition ?? speechWin.webkitSpeechRecognition;
+
+    if (!SpeechRec) {
+      setInputWarning(copy.tutorVoiceUnsupported);
+      return;
+    }
+
+    try {
+      const recognition = new SpeechRec();
+      recognition.lang = langMeta.speechCode || "en-US";
+      recognition.interimResults = false;
+      recognition.maxAlternatives = 1;
+
+      recognition.onresult = (event) => {
+        const transcript = event.results?.[0]?.[0]?.transcript ?? "";
+        setIsListeningVoice(false);
+        if (!transcript) return;
+        if (hasSuspiciousPayload(transcript)) {
+          setInputWarning(copy.unsafeInputWarning);
+          return;
+        }
+        const clean = sanitizeTextInput(transcript, 140);
+        if (!clean) {
+          setInputWarning(copy.unsafeInputWarning);
+          return;
+        }
+        setInputWarning(null);
+        setTopicInput(clean);
+        void onGenerateCourse(clean, selectedLevel).then(() => {
+          setTopicInput("");
+        });
+      };
+
+      recognition.onerror = () => {
+        setIsListeningVoice(false);
+      };
+
+      recognition.onend = () => {
+        setIsListeningVoice(false);
+      };
+
+      recognitionRef.current = recognition;
+      setInputWarning(null);
+      setIsListeningVoice(true);
+      recognition.start();
+    } catch {
+      setIsListeningVoice(false);
+      setInputWarning(copy.tutorVoiceUnsupported);
+    }
+  };
 
   const handleSearchSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -362,7 +454,7 @@ export function HomeView({
               </label>
 
               <div className="flex flex-col sm:flex-row items-stretch gap-2.5">
-                <div className="relative flex-1 min-w-0">
+                <div className="relative flex-1 min-w-0 flex items-center">
                   <Search
                     className="w-4 h-4 text-slate-400 absolute top-1/2 -translate-y-1/2 start-3.5 pointer-events-none"
                     aria-hidden="true"
@@ -377,8 +469,34 @@ export function HomeView({
                       if (inputWarning) setInputWarning(null);
                     }}
                     placeholder={copy.searchCoursePlaceholder}
-                    className="w-full min-h-[48px] ps-10 pe-4 py-2.5 rounded-xl bg-slate-50 border border-slate-300 text-sm sm:text-base text-slate-900 focus:outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/20"
+                    className="w-full min-h-[48px] ps-10 pe-14 py-2.5 rounded-xl bg-slate-50 border border-slate-300 text-sm sm:text-base text-slate-900 focus:outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/20"
                   />
+                  <button
+                    type="button"
+                    disabled={isGeneratingCourse}
+                    onClick={handleToggleVoiceSearch}
+                    aria-label={
+                      isListeningVoice
+                        ? copy.voiceSearchListening
+                        : copy.voiceSearchBtn
+                    }
+                    title={
+                      isListeningVoice
+                        ? copy.voiceSearchListening
+                        : `${copy.voiceSearchBtn} (${langMeta.nativeName})`
+                    }
+                    className={`absolute end-1.5 top-1/2 -translate-y-1/2 min-h-[38px] min-w-[38px] px-2.5 rounded-lg inline-flex items-center justify-center gap-1 text-xs font-semibold transition-colors ${
+                      isListeningVoice
+                        ? "bg-rose-600 text-white animate-pulse"
+                        : "bg-emerald-50 text-emerald-800 border border-emerald-200 hover:bg-emerald-100"
+                    }`}
+                  >
+                    {isListeningVoice ? (
+                      <MicOff className="w-4 h-4" aria-hidden="true" />
+                    ) : (
+                      <Mic className="w-4 h-4" aria-hidden="true" />
+                    )}
+                  </button>
                 </div>
                 <button
                   type="submit"
@@ -401,6 +519,27 @@ export function HomeView({
                   )}
                 </button>
               </div>
+
+              {isListeningVoice && (
+                <div
+                  role="status"
+                  className="flex items-center justify-between gap-2 rounded-xl bg-rose-50 border border-rose-200 px-3.5 py-2 text-xs font-semibold text-rose-800"
+                >
+                  <span className="inline-flex items-center gap-2">
+                    <Mic className="w-4 h-4 animate-pulse" aria-hidden="true" />
+                    <span>
+                      {copy.voiceSearchListening} · {langMeta.nativeName}
+                    </span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleToggleVoiceSearch}
+                    className="px-2.5 py-1 rounded-lg bg-white border border-rose-300 text-rose-800 hover:bg-rose-100"
+                  >
+                    {copy.voiceTeacherStopBtn}
+                  </button>
+                </div>
+              )}
 
               <div
                 role="group"

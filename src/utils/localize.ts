@@ -4,6 +4,7 @@ import {
   LessonNoteContent,
   LocalizedText,
   QuizQuestion,
+  TextbookChapter,
 } from "../types/education";
 
 export function getText(
@@ -35,4 +36,19 @@ export function getQuizOptions(
   if (language === "roman" && options.roman) return options.roman;
   if (language === "ur" && options.ur) return options.ur;
   return options.en;
+}
+
+export function getLessonTextbookChapter(
+  textbookChapter: Lesson["textbookChapter"],
+  language: Language
+): TextbookChapter | undefined {
+  if (!textbookChapter) return undefined;
+  if (textbookChapter.dynamic) return textbookChapter.dynamic;
+  if (language === "roman" && textbookChapter.roman) {
+    return textbookChapter.roman;
+  }
+  if (language === "ur" && textbookChapter.ur) {
+    return textbookChapter.ur;
+  }
+  return textbookChapter.en;
 }

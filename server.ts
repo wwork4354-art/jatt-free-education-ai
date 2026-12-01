@@ -1404,6 +1404,163 @@ async function startServer() {
     }
   });
 
+  app.post("/api/generate-textbook", aiRateLimiter, async (req, res) => {
+    try {
+      const {
+        courseTitle,
+        lessonTitle,
+        summary,
+        overview,
+        keyPoints,
+        educationLevel,
+        language,
+        languageName,
+        nativeLanguageName,
+      } = req.body as {
+        courseTitle?: string;
+        lessonTitle?: string;
+        summary?: string;
+        overview?: string;
+        keyPoints?: string[];
+        educationLevel?: string;
+        language?: string;
+        languageName?: string;
+        nativeLanguageName?: string;
+      };
+
+      const cleanLesson = sanitizeServerText(lessonTitle, 160);
+      const cleanCourse = sanitizeServerText(courseTitle, 160);
+      if (!cleanLesson) {
+        res.status(400).json({ error: "Lesson title is required." });
+        return;
+      }
+
+      const ai = getAiClient();
+      if (!ai) {
+        res.status(503).json({
+          error:
+            "AI Textbook Generator requires GEMINI_API_KEY in Settings > Secrets.",
+        });
+        return;
+      }
+
+      const languageRule = buildLanguageInstruction(
+        sanitizeServerText(language, 16),
+        sanitizeServerText(languageName, 60),
+        sanitizeServerText(nativeLanguageName, 60)
+      );
+
+      const systemInstruction = [
+        "You are an award-winning textbook author writing a complete, crystal-clear written chapter for students on mobile phones.",
+        languageRule,
+        `Education Level: ${sanitizeServerText(educationLevel, 30) || "school"}.`,
+        "Write an engaging, comprehensive textbook-style chapter (around 800 to 1200 words total across all sections) formatted like a real printed book.",
+        "Return ONLY valid JSON with chapterTitle, learningObjectives, sections (heading, body, bullets), realLifeExamplesTitle, realLifeExamplesBody, keyFormulasAndDefinitions ({term, detail}), revisionSummary, and 3 practiceQuestions ({question, answerHint}).",
+      ].join("\n");
+
+      const cleanPoints = Array.isArray(keyPoints)
+        ? keyPoints
+            .slice(0, 6)
+            .map((p) => sanitizeServerText(p, 160))
+            .filter(Boolean)
+            .join("; ")
+        : "";
+
+      const prompt = `Course: "${cleanCourse}"\nChapter/Lesson: "${cleanLesson}"\nSummary: ${sanitizeServerText(summary, 280)}\nOverview: ${sanitizeServerText(overview, 600)}\nKey Points: ${cleanPoints}\n\nWrite the full 800-1200 word textbook chapter in JSON.`;
+
+      const response = await generateWithBackoff((modelName) =>
+        ai.models.generateContent({
+          model: modelName,
+          contents: prompt,
+          config: {
+            systemInstruction,
+            responseMimeType: "application/json",
+            responseSchema: {
+              type: Type.OBJECT,
+              properties: {
+                chapterTitle: { type: Type.STRING },
+                learningObjectives: {
+                  type: Type.ARRAY,
+                  items: { type: Type.STRING },
+                },
+                sections: {
+                  type: Type.ARRAY,
+                  items: {
+                    type: Type.OBJECT,
+                    properties: {
+                      heading: { type: Type.STRING },
+                      body: { type: Type.STRING },
+                      bullets: {
+                        type: Type.ARRAY,
+                        items: { type: Type.STRING },
+                      },
+                    },
+                    required: ["heading", "body"],
+                  },
+                },
+                realLifeExamplesTitle: { type: Type.STRING },
+                realLifeExamplesBody: { type: Type.STRING },
+                keyFormulasAndDefinitions: {
+                  type: Type.ARRAY,
+                  items: {
+                    type: Type.OBJECT,
+                    properties: {
+                      term: { type: Type.STRING },
+                      detail: { type: Type.STRING },
+                    },
+                    required: ["term", "detail"],
+                  },
+                },
+                revisionSummary: { type: Type.STRING },
+                practiceQuestions: {
+                  type: Type.ARRAY,
+                  items: {
+                    type: Type.OBJECT,
+                    properties: {
+                      question: { type: Type.STRING },
+                      answerHint: { type: Type.STRING },
+                    },
+                    required: ["question", "answerHint"],
+                  },
+                },
+              },
+              required: [
+                "chapterTitle",
+                "learningObjectives",
+                "sections",
+                "realLifeExamplesTitle",
+                "realLifeExamplesBody",
+                "keyFormulasAndDefinitions",
+                "revisionSummary",
+                "practiceQuestions",
+              ],
+            },
+          },
+        })
+      );
+
+      const parsed = extractAndParseAiJson<{ sections?: unknown[] }>(
+        response.text
+      );
+      if (!parsed || !Array.isArray(parsed.sections) || parsed.sections.length === 0) {
+        res.status(502).json({
+          error: "Could not prepare written textbook chapter right now.",
+        });
+        return;
+      }
+
+      res.json({ chapter: parsed });
+    } catch (err: unknown) {
+      console.error("Textbook generation error:", err);
+      const status = isTransientAiError(err) ? 503 : 500;
+      const message = formatFriendlyAiError(
+        err,
+        "Failed to generate textbook chapter."
+      );
+      res.status(status).json({ error: message });
+    }
+  });
+
   // Ensure /api/* routes always return valid JSON (never HTML or raw text 404s)
   app.use("/api", (_req, res) => {
     res.status(404).json({ error: "API endpoint not found." });

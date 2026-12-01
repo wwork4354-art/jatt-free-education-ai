@@ -3,6 +3,7 @@ import {
   LanguageLearningPack,
   LanguagePhrase,
   LanguageSpeakingQuizItem,
+  TextbookChapter,
 } from "../types/education";
 import { safeFetchJson, safeParseJsonText } from "./safeFetch";
 import { sanitizeTextInput, sanitizeTutorOutput } from "./security";
@@ -631,6 +632,9 @@ export async function generateCourseClient(params: {
       const systemPrompt = [
         "You are an expert curriculum designer for a lightweight global mobile education app.",
         languageRule,
+        params.language === "en"
+          ? "If the user's search query explicitly writes or asks in another language (such as Urdu script, Roman Urdu, Hindi, Punjabi, Arabic, etc.), write the entire course in that exact requested language; otherwise follow the target language rule above."
+          : "Write EVERY field (courseTitle, subjectTag, description, syllabusOutline, moduleTitle, lesson titles, summaries, notes, blackboardSlides, and quiz questions/options/explanations) in the target language above.",
         `Target Education Level: ${levelGuidance}.`,
         isBoardQuery
           ? [
@@ -1222,4 +1226,224 @@ export async function extractPdfTextClient(params: {
     return { ok: false, error: result.error || params.fallbackError };
   }
   return { ok: true, text: sanitizeTutorOutput(result.data.text, 20_000) };
+}
+
+interface RawTextbookPayload {
+  chapterTitle?: string;
+  learningObjectives?: unknown[];
+  sections?: Array<{
+    heading?: string;
+    body?: string;
+    bullets?: unknown[];
+  }>;
+  realLifeExamplesTitle?: string;
+  realLifeExamplesBody?: string;
+  keyFormulasAndDefinitions?: Array<{
+    term?: string;
+    detail?: string;
+  }>;
+  revisionSummary?: string;
+  practiceQuestions?: Array<{
+    question?: string;
+    answerHint?: string;
+  }>;
+}
+
+function normalizeTextbookChapter(
+  raw: RawTextbookPayload,
+  fallbackTitle: string
+): TextbookChapter {
+  const chapterTitle =
+    sanitizeTutorOutput(raw.chapterTitle || fallbackTitle, 180) || fallbackTitle;
+
+  const learningObjectives = Array.isArray(raw.learningObjectives)
+    ? raw.learningObjectives
+        .slice(0, 5)
+        .map((obj) => sanitizeTutorOutput(String(obj ?? ""), 240))
+        .filter(Boolean)
+    : [];
+
+  const sections = Array.isArray(raw.sections)
+    ? raw.sections
+        .slice(0, 5)
+        .map((sec) => ({
+          heading: sanitizeTutorOutput(sec?.heading || "Concept", 160) || "Concept",
+          body: sanitizeTutorOutput(sec?.body || "", 2600),
+          bullets: Array.isArray(sec?.bullets)
+            ? sec.bullets
+                .slice(0, 6)
+                .map((b) => sanitizeTutorOutput(String(b ?? ""), 280))
+                .filter(Boolean)
+            : undefined,
+        }))
+        .filter((s) => s.body || (s.bullets && s.bullets.length > 0))
+    : [];
+
+  const keyFormulasAndDefinitions = Array.isArray(raw.keyFormulasAndDefinitions)
+    ? raw.keyFormulasAndDefinitions
+        .slice(0, 6)
+        .map((item) => ({
+          term: sanitizeTutorOutput(item?.term || "", 120),
+          detail: sanitizeTutorOutput(item?.detail || "", 320),
+        }))
+        .filter((item) => item.term && item.detail)
+    : [];
+
+  const practiceQuestions = Array.isArray(raw.practiceQuestions)
+    ? raw.practiceQuestions
+        .slice(0, 4)
+        .map((pq) => ({
+          question: sanitizeTutorOutput(pq?.question || "", 280),
+          answerHint: sanitizeTutorOutput(pq?.answerHint || "", 500),
+        }))
+        .filter((pq) => pq.question && pq.answerHint)
+    : [];
+
+  return {
+    chapterTitle,
+    learningObjectives,
+    sections,
+    realLifeExamplesTitle:
+      sanitizeTutorOutput(raw.realLifeExamplesTitle || "Worked Example", 160) ||
+      "Worked Example",
+    realLifeExamplesBody: sanitizeTutorOutput(
+      raw.realLifeExamplesBody || "",
+      2000
+    ),
+    keyFormulasAndDefinitions,
+    revisionSummary: sanitizeTutorOutput(raw.revisionSummary || "", 1000),
+    practiceQuestions,
+    isAiGenerated: true,
+  };
+}
+
+export async function generateTextbookChapterClient(params: {
+  courseTitle: string;
+  lessonTitle: string;
+  summary: string;
+  overview: string;
+  keyPoints: string[];
+  educationLevel: string;
+  language: string;
+  languageName: string;
+  nativeLanguageName: string;
+  fallbackError: string;
+}): Promise<{ ok: boolean; chapter?: TextbookChapter; error?: string }> {
+  const cleanLesson = sanitizeTextInput(params.lessonTitle, 160);
+  const cleanCourse = sanitizeTextInput(params.courseTitle, 160);
+  if (!cleanLesson) {
+    return { ok: false, error: params.fallbackError };
+  }
+
+  if (hasClientAiKeys()) {
+    try {
+      const languageRule = buildLanguageInstruction(
+        params.language,
+        params.languageName,
+        params.nativeLanguageName
+      );
+      const levelGuidance =
+        LEVEL_GUIDANCE_MAP[params.educationLevel] ?? LEVEL_GUIDANCE_MAP.all;
+
+      const systemPrompt = [
+        "You are an award-winning textbook author writing a complete, crystal-clear written chapter for students on mobile phones.",
+        languageRule,
+        `Education Level: ${levelGuidance}.`,
+        "Write an engaging, comprehensive textbook-style chapter (around 800 to 1200 words total across all sections) formatted like a real printed book.",
+        "Include:",
+        "- chapterTitle: full chapter title",
+        "- learningObjectives: 3 to 4 clear student learning objectives",
+        "- sections: 3 to 4 detailed concept sections, each with a clear heading, rich multi-paragraph body explanation (150-250 words per section), and 3-4 concise bullet points",
+        "- realLifeExamplesTitle & realLifeExamplesBody: step-by-step solved numerical, practical walkthrough, or relatable real-world examples",
+        "- keyFormulasAndDefinitions: 4 to 5 important formulas, definitions, or rules as { term, detail } pairs",
+        "- revisionSummary: a crisp 100-word quick revision summary paragraph",
+        "- practiceQuestions: 3 exam-style short practice questions with clear answerHint explanations",
+        `Return ONLY valid JSON matching this exact structure (no markdown fences):
+{
+  "chapterTitle": "string",
+  "learningObjectives": ["objective 1", "objective 2", "objective 3"],
+  "sections": [
+    {
+      "heading": "string",
+      "body": "detailed paragraphs",
+      "bullets": ["bullet 1", "bullet 2", "bullet 3"]
+    }
+  ],
+  "realLifeExamplesTitle": "string",
+  "realLifeExamplesBody": "step-by-step worked example or real-life scenarios",
+  "keyFormulasAndDefinitions": [
+    { "term": "string", "detail": "string" }
+  ],
+  "revisionSummary": "string",
+  "practiceQuestions": [
+    { "question": "string", "answerHint": "string" }
+  ]
+}`,
+      ].join("\n");
+
+      const cleanOverview = sanitizeTextInput(params.overview, 600);
+      const cleanSummary = sanitizeTextInput(params.summary, 280);
+      const cleanPoints = params.keyPoints
+        .slice(0, 6)
+        .map((p) => sanitizeTextInput(p, 160))
+        .filter(Boolean)
+        .join("; ");
+
+      const userPrompt = `Course: "${cleanCourse}"\nChapter/Lesson: "${cleanLesson}"\nSummary: ${cleanSummary}\nNotes Overview: ${cleanOverview}\nKey Points: ${cleanPoints}\n\nWrite the full 800-1200 word textbook chapter in JSON.`;
+
+      const raw = await runDirectJsonAi<RawTextbookPayload>({
+        systemPrompt,
+        userPrompt,
+        validate: (obj): obj is RawTextbookPayload =>
+          Boolean(
+            obj &&
+              typeof obj === "object" &&
+              Array.isArray((obj as { sections?: unknown }).sections) &&
+              ((obj as { sections: unknown[] }).sections.length ?? 0) > 0
+          ),
+        timeoutMs: 32_000,
+      });
+
+      const chapter = normalizeTextbookChapter(raw, cleanLesson);
+      if (chapter.sections.length === 0) {
+        return { ok: false, error: params.fallbackError };
+      }
+      return { ok: true, chapter };
+    } catch (err: unknown) {
+      console.error("[aiClient] generateTextbookChapterClient failed:", err);
+      return { ok: false, error: params.fallbackError };
+    }
+  }
+
+  const result = await safeFetchJson<{
+    chapter?: RawTextbookPayload;
+    error?: string;
+  }>(
+    "/api/generate-textbook",
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        courseTitle: cleanCourse,
+        lessonTitle: cleanLesson,
+        summary: params.summary,
+        overview: params.overview,
+        keyPoints: params.keyPoints,
+        educationLevel: params.educationLevel,
+        language: params.language,
+        languageName: params.languageName,
+        nativeLanguageName: params.nativeLanguageName,
+      }),
+    },
+    params.fallbackError
+  );
+
+  if (!result.ok || !result.data?.chapter) {
+    return { ok: false, error: result.error || params.fallbackError };
+  }
+  const chapter = normalizeTextbookChapter(result.data.chapter, cleanLesson);
+  if (chapter.sections.length === 0) {
+    return { ok: false, error: params.fallbackError };
+  }
+  return { ok: true, chapter };
 }

@@ -210,6 +210,29 @@ export interface UiCopy {
   govtBookFileTooLarge: string;
   govtBookPdfOfflineHint: string;
   apiNetworkFriendlyError: string;
+  voiceSearchBtn: string;
+  voiceSearchListening: string;
+  aiVoiceTeacherHeading: string;
+  voiceTeacherListenBtn: string;
+  voiceTeacherPauseBtn: string;
+  voiceTeacherResumeBtn: string;
+  voiceTeacherStopBtn: string;
+  voiceSpeedLabel: string;
+  visualDiagramsHeading: string;
+  visualDiagramsSub: string;
+  videoSectionLabel: string;
+  textbookChapterHeading: string;
+  textbookGeneratingMsg: string;
+  textbookObjectivesLabel: string;
+  textbookExamplesLabel: string;
+  textbookFormulasLabel: string;
+  textbookSummaryLabel: string;
+  textbookPracticeLabel: string;
+  textbookShowAnswerBtn: string;
+  textbookHideAnswerBtn: string;
+  saveChapterOfflineBtn: string;
+  savedChapterOfflineBtn: string;
+  fontSizeLabel: string;
 }
 
 const EN_COPY: UiCopy = {
@@ -453,6 +476,29 @@ const EN_COPY: UiCopy = {
     "Scanned image PDF detected while offline. Connect briefly to extract text, or paste the chapter text below.",
   apiNetworkFriendlyError:
     "Unable to reach AI right now. Please check your internet or API key and try again.",
+  voiceSearchBtn: "Speak to Search",
+  voiceSearchListening: "Listening... speak clearly",
+  aiVoiceTeacherHeading: "Listen to AI Teacher (AI Bol Kar Samjhaye)",
+  voiceTeacherListenBtn: "Listen to AI Teacher",
+  voiceTeacherPauseBtn: "Pause",
+  voiceTeacherResumeBtn: "Resume",
+  voiceTeacherStopBtn: "Stop",
+  voiceSpeedLabel: "Speed",
+  visualDiagramsHeading: "Visual Diagrams & Concept Images",
+  visualDiagramsSub: "Tap any diagram card to hear it explained in your language.",
+  videoSectionLabel: "Video Lecture",
+  textbookChapterHeading: "Full Written Textbook Chapter",
+  textbookGeneratingMsg: "Writing your detailed 800–1200 word textbook chapter...",
+  textbookObjectivesLabel: "Learning Objectives",
+  textbookExamplesLabel: "Real-Life Examples & Solved Steps",
+  textbookFormulasLabel: "Key Formulas & Important Definitions",
+  textbookSummaryLabel: "Quick Revision Summary",
+  textbookPracticeLabel: "3 Practice Questions",
+  textbookShowAnswerBtn: "Show Answer",
+  textbookHideAnswerBtn: "Hide Answer",
+  saveChapterOfflineBtn: "Save Chapter to Offline Notes",
+  savedChapterOfflineBtn: "Chapter Saved Offline",
+  fontSizeLabel: "Text Size",
 };
 
 const ROMAN_COPY: UiCopy = {
@@ -696,6 +742,29 @@ const ROMAN_COPY: UiCopy = {
     "Ye scanned PDF lagti hai aur internet band hai. Text extract karne ke liye net on karein ya text paste karein.",
   apiNetworkFriendlyError:
     "Abhi AI se rabta nahi ho saka. Apna internet ya API key check karein aur dobara koshish karein.",
+  voiceSearchBtn: "Bol Kar Search",
+  voiceSearchListening: "Sun raha hoon... apni zuban mein bolein",
+  aiVoiceTeacherHeading: "AI Bol Kar Samjhaye — Listen Mode",
+  voiceTeacherListenBtn: "AI Bol Kar Samjhaye",
+  voiceTeacherPauseBtn: "Rokein",
+  voiceTeacherResumeBtn: "Dobara Chalayein",
+  voiceTeacherStopBtn: "Band Karein",
+  voiceSpeedLabel: "Raftaar",
+  visualDiagramsHeading: "Image Ke Zariye Samjhein (Visual Diagrams)",
+  visualDiagramsSub: "Kisi bhi tasveer ya khake par tap karein aur awaaz mein sunein.",
+  videoSectionLabel: "Video Ke Zariye Seekhein",
+  textbookChapterHeading: "Kitaab Ki Tarah Likha Hua Chapter",
+  textbookGeneratingMsg: "Aap ke liye tafseeli kitaabi chapter likha ja raha hai...",
+  textbookObjectivesLabel: "Seekhne Ke Maqasid (Objectives)",
+  textbookExamplesLabel: "Rozmarra Misalein aur Hal Shuda Sawalat",
+  textbookFormulasLabel: "Ahem Formulas aur Tareefein",
+  textbookSummaryLabel: "Mukhtasar Khulasa (Quick Revision)",
+  textbookPracticeLabel: "3 Mashqi Sawalat (Practice Questions)",
+  textbookShowAnswerBtn: "Jawab Dekhein",
+  textbookHideAnswerBtn: "Jawab Chhupayein",
+  saveChapterOfflineBtn: "Save Chapter to Offline Notes",
+  savedChapterOfflineBtn: "Chapter Offline Save Hai",
+  fontSizeLabel: "Likhai Size",
 };
 
 const UR_COPY: UiCopy = {
@@ -941,6 +1010,29 @@ const UR_COPY: UiCopy = {
     "یہ اسکین شدہ پی ڈی ایف ہے۔ ٹیکسٹ نکالنے کے لیے انٹرنیٹ آن کریں یا نیچے متن پیسٹ کریں۔",
   apiNetworkFriendlyError:
     "اس وقت اے آئی سے رابطہ نہیں ہو سکا۔ براہ کرم اپنا انٹرنیٹ یا API کی چیک کریں اور دوبارہ کوشش کریں۔",
+  voiceSearchBtn: "بول کر تلاش کریں",
+  voiceSearchListening: "سن رہا ہوں... اپنی زبان میں بولیں",
+  aiVoiceTeacherHeading: "اے آئی بول کر سمجھائے (Listen Mode)",
+  voiceTeacherListenBtn: "اے آئی استاد سے سنیں",
+  voiceTeacherPauseBtn: "وقفہ",
+  voiceTeacherResumeBtn: "جاری رکھیں",
+  voiceTeacherStopBtn: "بند کریں",
+  voiceSpeedLabel: "رفتار",
+  visualDiagramsHeading: "تصاویر اور خاکوں سے سمجھیں",
+  visualDiagramsSub: "کسی بھی خاکے پر ٹیپ کریں اور آواز میں سنیں۔",
+  videoSectionLabel: "ویڈیو کے ذریعے سیکھیں",
+  textbookChapterHeading: "کتاب کی طرح مکمل تحریری باب",
+  textbookGeneratingMsg: "آپ کے لیے 800 سے 1200 الفاظ کا تفصیلی کتابی باب لکھا جا رہا ہے...",
+  textbookObjectivesLabel: "سیکھنے کے مقاصد",
+  textbookExamplesLabel: "روزمرہ مثالیں اور حل شدہ مراحل",
+  textbookFormulasLabel: "اہم فارمولے اور تعریفیں",
+  textbookSummaryLabel: "مختصر خلاصہ (دہرائی)",
+  textbookPracticeLabel: "3 مشقی سوالات",
+  textbookShowAnswerBtn: "جواب دیکھیں",
+  textbookHideAnswerBtn: "جواب چھپائیں",
+  saveChapterOfflineBtn: "پورا باب آف لائن محفوظ کریں",
+  savedChapterOfflineBtn: "باب آف لائن محفوظ ہے",
+  fontSizeLabel: "تحریر کا سائز",
 };
 
 export const UI_COPY: Record<string, UiCopy> = {

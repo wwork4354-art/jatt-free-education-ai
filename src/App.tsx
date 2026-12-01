@@ -9,6 +9,7 @@ import {
   Lesson,
   NavTab,
   OfflineSavedLesson,
+  TextbookChapter,
   TutorMessage,
   UploadedBookRecord,
 } from "./types/education";
@@ -532,7 +533,11 @@ export default function App() {
     saveGeneratedCourses(updated);
   };
 
-  const handleToggleSaveOffline = (course: Course, lesson: Lesson) => {
+  const handleToggleSaveOffline = (
+    course: Course,
+    lesson: Lesson,
+    activeChapter?: TextbookChapter
+  ) => {
     const exists = offlineNotes.some((n) => n.lessonId === lesson.id);
     let updated: OfflineSavedLesson[];
     if (exists) {
@@ -543,7 +548,20 @@ export default function App() {
         month: "short",
         year: "numeric",
       });
-      // Snapshot blackboard slides across languages so animated Visual Blackboard works 100% offline
+      const savedTextbookSnapshot = activeChapter
+        ? {
+            ...(lesson.textbookChapter ?? {}),
+            ...(language === "ur"
+              ? { ur: activeChapter }
+              : language === "roman"
+                ? { roman: activeChapter }
+                : language === "en"
+                  ? { en: activeChapter }
+                  : { dynamic: activeChapter }),
+          }
+        : lesson.textbookChapter;
+
+      // Snapshot blackboard slides and written textbook chapter so offline mode works 100% offline
       const fullLessonSnapshot: Lesson = {
         ...lesson,
         blackboard: lesson.blackboard ?? {
@@ -551,6 +569,7 @@ export default function App() {
           roman: getLessonBlackboardSlides(lesson, "roman"),
           ur: getLessonBlackboardSlides(lesson, "ur"),
         },
+        textbookChapter: savedTextbookSnapshot,
       };
 
       const newEntry: OfflineSavedLesson = {
@@ -967,10 +986,11 @@ export default function App() {
               lesson={activeCourseLesson.lesson}
               offlineReaderMode={activeCourseLesson.offlineReaderMode}
               isSavedOffline={savedLessonIds.has(activeCourseLesson.lesson.id)}
-              onToggleSaveOffline={() =>
+              onToggleSaveOffline={(activeChapter) =>
                 handleToggleSaveOffline(
                   activeCourseLesson.course,
-                  activeCourseLesson.lesson
+                  activeCourseLesson.lesson,
+                  activeChapter
                 )
               }
               onBack={() => setActiveCourseLesson(null)}
