@@ -136,6 +136,9 @@ export function VisualBlackboard({
 
   const safeSlides = slides.length > 0 ? slides : [];
   const currentSlide = safeSlides[stepIdx] ?? safeSlides[0];
+  const slidesSignature = safeSlides
+    .map((s) => `${s.stepNumber}:${s.title}:${s.narration.slice(0, 24)}`)
+    .join("|");
 
   const PrevIcon = isRtl ? ChevronRight : ChevronLeft;
   const NextIcon = isRtl ? ChevronLeft : ChevronRight;
@@ -153,7 +156,7 @@ export function VisualBlackboard({
     setSelectedExerciseOpt(null);
     clearAutoTimer();
     stopSpeaking();
-  }, [slides]);
+  }, [slidesSignature]);
 
   useEffect(() => {
     setSelectedExerciseOpt(null);

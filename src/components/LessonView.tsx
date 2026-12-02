@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import {
   ArrowLeft,
   ArrowRight,
@@ -180,11 +180,14 @@ export function LessonView({
   const lessonTitle = translatedBundle?.lessonTitle ?? getText(lesson.title, language);
   const lessonSummary = translatedBundle?.lessonSummary ?? getText(lesson.summary, language);
   const notes = translatedBundle?.notes ?? getLessonNotes(lesson.notes, language);
-  const blackboardSlides =
-    translatedBundle?.blackboardSlides &&
-    translatedBundle.blackboardSlides.length > 0
-      ? translatedBundle.blackboardSlides
-      : getLessonBlackboardSlides(lesson, language);
+  const blackboardSlides = useMemo(
+    () =>
+      translatedBundle?.blackboardSlides &&
+      translatedBundle.blackboardSlides.length > 0
+        ? translatedBundle.blackboardSlides
+        : getLessonBlackboardSlides(lesson, language),
+    [translatedBundle, lesson, language]
+  );
 
   const displayQuiz = lesson.quiz.map((q) => {
     const translatedQ = translatedBundle?.quiz?.find((tq) => tq.id === q.id);
@@ -316,6 +319,7 @@ export function LessonView({
     return () => {
       cancelled = true;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     lesson.id,
     course.id,
@@ -323,19 +327,6 @@ export function LessonView({
     language,
     needsDynamicTranslation,
     offlineReaderMode,
-    baseCourseTitle,
-    baseSubjectTag,
-    baseLessonTitle,
-    baseLessonSummary,
-    baseNotes.overview,
-    baseNotes.keyPoints,
-    baseNotes.exampleTitle,
-    baseNotes.exampleBody,
-    sourceLangCode,
-    langMeta.name,
-    langMeta.nativeName,
-    copy.apiNetworkFriendlyError,
-    lesson.quiz,
   ]);
 
   // Textbook generation effect (when no dynamic translation bundle already handles it)
@@ -407,20 +398,13 @@ export function LessonView({
     return () => {
       cancelled = true;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
-    lesson,
-    course,
+    lesson.id,
+    course.id,
     language,
     needsDynamicTranslation,
     offlineReaderMode,
-    courseTitle,
-    lessonTitle,
-    lessonSummary,
-    notes.overview,
-    notes.keyPoints,
-    effectiveLangMeta.name,
-    effectiveLangMeta.nativeName,
-    copy.apiNetworkFriendlyError,
   ]);
 
   const totalQuestions = displayQuiz.length;

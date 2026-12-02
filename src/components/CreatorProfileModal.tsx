@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   ExternalLink,
   Globe,
@@ -42,7 +42,7 @@ export function CreatorProfileModal({
   const langMeta = getWorldLanguage(language);
   const isRtl = Boolean(langMeta.isRtl);
 
-  const [apps, setApps] = useState<CreatorAppCard[]>(() =>
+  const [storedApps, setStoredApps] = useState<CreatorAppCard[]>(() =>
     loadCreatorApps(creatorCopy)
   );
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -51,9 +51,18 @@ export function CreatorProfileModal({
   const [draftUrl, setDraftUrl] = useState("");
   const [urlError, setUrlError] = useState<string | null>(null);
 
-  useEffect(() => {
-    setApps(loadCreatorApps(creatorCopy));
-  }, [language, creatorCopy]);
+  const apps = useMemo(() => {
+    const defaultsById = new Map(
+      getDefaultCreatorApps(creatorCopy).map((d) => [d.id, d])
+    );
+    return storedApps.map((item) => {
+      const def = defaultsById.get(item.id);
+      if (def && item.isCustomized !== true && !item.url.trim()) {
+        return def;
+      }
+      return item;
+    });
+  }, [storedApps, creatorCopy]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -102,7 +111,7 @@ export function CreatorProfileModal({
           }
         : item
     );
-    setApps(updated);
+    setStoredApps(updated);
     saveCreatorApps(updated);
     setEditingId(null);
     setUrlError(null);
@@ -117,14 +126,14 @@ export function CreatorProfileModal({
       isCustomized: true,
     };
     const updated = [...apps, newCard];
-    setApps(updated);
+    setStoredApps(updated);
     saveCreatorApps(updated);
     startEditing(newCard);
   };
 
   const handleResetDefaults = () => {
     clearCreatorAppsStorage();
-    setApps(getDefaultCreatorApps(creatorCopy));
+    setStoredApps(getDefaultCreatorApps(creatorCopy));
     setEditingId(null);
     setUrlError(null);
   };

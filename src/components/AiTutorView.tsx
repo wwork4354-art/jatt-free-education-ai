@@ -287,7 +287,8 @@ export function AiTutorView({
       void askTutor(autoExplainRequest.prompt);
       onClearAutoExplain();
     }
-  });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoExplainRequest]);
 
   const handleFormSubmit = (e: React.FormEvent) => {
     e.preventDefault();

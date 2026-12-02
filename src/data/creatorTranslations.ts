@@ -1052,11 +1052,14 @@ const PARTIAL_TRANSLATIONS: Record<string, PartialCreator> = {
   },
 };
 
+const CREATOR_COPY_CACHE: Record<string, CreatorCopy> = {};
+
 export function getCreatorCopy(language: Language): CreatorCopy {
+  if (CREATOR_COPY_CACHE[language]) {
+    return CREATOR_COPY_CACHE[language];
+  }
   const partial = PARTIAL_TRANSLATIONS[language];
-  if (!partial) return EN_CREATOR;
-  return {
-    ...EN_CREATOR,
-    ...partial,
-  };
+  const resolved = partial ? { ...EN_CREATOR, ...partial } : EN_CREATOR;
+  CREATOR_COPY_CACHE[language] = resolved;
+  return resolved;
 }
