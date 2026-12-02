@@ -6,6 +6,7 @@ import {
   TextbookChapter,
 } from "../types/education";
 import { findPakistaniBoardReference } from "../data/pakistaniBoardsSyllabus";
+import { buildLocalBoardCourseFallback } from "./localCourseFallback";
 import { safeFetchJson, safeParseJsonText } from "./safeFetch";
 import { sanitizeTextInput, sanitizeTutorOutput } from "./security";
 import type { TranslatedLessonBundle } from "./storage";
@@ -722,7 +723,15 @@ export async function generateCourseClient(params: {
 
       return { ok: true, course };
     } catch (err: unknown) {
-      console.error("[aiClient] generateCourseClient failed:", err);
+      console.warn("[aiClient] generateCourseClient failed:", err);
+      const localCourse = buildLocalBoardCourseFallback(
+        cleanTopic,
+        boardRef,
+        params.language
+      );
+      if (localCourse) {
+        return { ok: true, course: localCourse };
+      }
       return { ok: false, error: params.fallbackError };
     }
   }
@@ -749,7 +758,15 @@ export async function generateCourseClient(params: {
   );
 
   if (!result.ok || !result.data?.course) {
-    console.error(
+    const localCourse = buildLocalBoardCourseFallback(
+      cleanTopic,
+      boardRef,
+      params.language
+    );
+    if (localCourse) {
+      return { ok: true, course: localCourse };
+    }
+    console.warn(
       "[aiClient] No client VITE_* API keys found and /api/generate-course fallback failed:",
       result.status,
       result.error
@@ -800,7 +817,7 @@ export async function generateCourseFromBookClient(params: {
       });
       return { ok: true, course };
     } catch (err: unknown) {
-      console.error("[aiClient] generateCourseFromBookClient failed:", err);
+      console.warn("[aiClient] generateCourseFromBookClient failed:", err);
       return { ok: false, error: params.fallbackError };
     }
   }
@@ -826,7 +843,7 @@ export async function generateCourseFromBookClient(params: {
   );
 
   if (!result.ok || !result.data?.course) {
-    console.error(
+    console.warn(
       "[aiClient] /api/generate-course-from-book fallback failed:",
       result.status,
       result.error
@@ -896,7 +913,14 @@ export async function askTutorClient(params: {
       }
       return { ok: true, answer: safeAnswer };
     } catch (err: unknown) {
-      console.error("[aiClient] askTutorClient failed:", err);
+      console.warn("[aiClient] askTutorClient failed:", err);
+      const boardMatch = findPakistaniBoardReference(cleanQuestion);
+      if (boardMatch) {
+        return {
+          ok: true,
+          answer: `${boardMatch.boardLabel} (${boardMatch.classLabel} — ${boardMatch.subjectLabel}):\n${boardMatch.matchedChapterHint || boardMatch.authoritativeContext}`,
+        };
+      }
       return { ok: false, error: params.fallbackError };
     }
   }
@@ -920,7 +944,14 @@ export async function askTutorClient(params: {
   );
 
   if (!result.ok || !result.data?.answer) {
-    console.error(
+    const boardMatch = findPakistaniBoardReference(cleanQuestion);
+    if (boardMatch) {
+      return {
+        ok: true,
+        answer: `${boardMatch.boardLabel} (${boardMatch.classLabel} — ${boardMatch.subjectLabel}):\n${boardMatch.matchedChapterHint || boardMatch.authoritativeContext}`,
+      };
+    }
+    console.warn(
       "[aiClient] /api/tutor fallback failed:",
       result.status,
       result.error
@@ -1011,7 +1042,7 @@ export async function generateBlackboardClient(params: {
 
       return { ok: true, slides: safeSlides };
     } catch (err: unknown) {
-      console.error("[aiClient] generateBlackboardClient failed:", err);
+      console.warn("[aiClient] generateBlackboardClient failed:", err);
       return { ok: false, error: params.fallbackError };
     }
   }
@@ -1036,7 +1067,7 @@ export async function generateBlackboardClient(params: {
   );
 
   if (!result.ok || !result.data?.slides?.length) {
-    console.error(
+    console.warn(
       "[aiClient] /api/generate-blackboard fallback failed:",
       result.status,
       result.error
@@ -1196,7 +1227,7 @@ export async function generateLanguagePackClient(params: {
 
       return { ok: true, pack };
     } catch (err: unknown) {
-      console.error("[aiClient] generateLanguagePackClient failed:", err);
+      console.warn("[aiClient] generateLanguagePackClient failed:", err);
       return { ok: false, error: params.fallbackError };
     }
   }
@@ -1222,7 +1253,7 @@ export async function generateLanguagePackClient(params: {
   );
 
   if (!result.ok || !result.data?.pack) {
-    console.error(
+    console.warn(
       "[aiClient] /api/generate-language-pack fallback failed:",
       result.status,
       result.error
@@ -1256,7 +1287,7 @@ export async function extractPdfTextClient(params: {
       }
       return { ok: false, error: params.fallbackError };
     } catch (err: unknown) {
-      console.error("[aiClient] extractPdfTextClient failed:", err);
+      console.warn("[aiClient] extractPdfTextClient failed:", err);
       return { ok: false, error: params.fallbackError };
     }
   }
@@ -1280,7 +1311,7 @@ export async function extractPdfTextClient(params: {
   );
 
   if (!result.ok || !result.data?.text) {
-    console.error(
+    console.warn(
       "[aiClient] /api/extract-pdf-text fallback failed:",
       result.status,
       result.error
@@ -1591,7 +1622,7 @@ export async function generateTextbookChapterClient(params: {
       }
       return { ok: true, chapter };
     } catch (err: unknown) {
-      console.error("[aiClient] generateTextbookChapterClient failed:", err);
+      console.warn("[aiClient] generateTextbookChapterClient failed:", err);
       return { ok: false, error: params.fallbackError };
     }
   }
@@ -1972,7 +2003,7 @@ export async function translateLessonBundleClient(params: {
 
       return { ok: true, bundle };
     } catch (err: unknown) {
-      console.error("[aiClient] translateLessonBundleClient failed:", err);
+      console.warn("[aiClient] translateLessonBundleClient failed:", err);
       return { ok: false, error: params.fallbackError };
     }
   }

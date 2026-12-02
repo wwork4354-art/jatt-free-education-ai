@@ -170,7 +170,7 @@ function extractAndParseAiJson<T = Record<string, unknown>>(
 
 async function generateWithBackoff<T>(
   fn: (modelName: string) => Promise<T>,
-  models = ["gemini-2.5-flash", "gemini-4-hydrogen", "gemini-3.1-flash-lite"]
+  models = ["gemini-2.5-flash", "gemini-2.0-flash", "gemini-3.1-flash-lite"]
 ): Promise<T> {
   let lastError: unknown;
   for (let i = 0; i < models.length; i++) {
@@ -182,7 +182,7 @@ async function generateWithBackoff<T>(
         return await callPromise;
       }
       const timeoutPromise = new Promise<never>((_, reject) =>
-        setTimeout(() => reject(new Error("PRIMARY_TIMEOUT")), 12_000)
+        setTimeout(() => reject(new Error("PRIMARY_TIMEOUT")), 8_000)
       );
       return await Promise.race([callPromise, timeoutPromise]);
     } catch (err: unknown) {
