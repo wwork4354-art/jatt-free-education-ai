@@ -43,7 +43,7 @@ export function PWAInstallBanner({ language }: PWAInstallBannerProps) {
           <div className="flex items-center gap-2.5 min-w-0">
             <img
               src="/icon.svg"
-              alt="Jatt Free Education AI"
+              alt="Free Educational Complex AI"
               width={36}
               height={36}
               className="w-9 h-9 rounded-xl shrink-0 border border-[#0f2942]/10"
@@ -95,7 +95,7 @@ export function PWAInstallBanner({ language }: PWAInstallBannerProps) {
               <div className="flex items-center gap-2.5">
                 <img
                   src="/icon.svg"
-                  alt="Jatt Free Education AI"
+                  alt="Free Educational Complex AI"
                   width={40}
                   height={40}
                   className="w-10 h-10 rounded-xl shrink-0"
@@ -108,7 +108,7 @@ export function PWAInstallBanner({ language }: PWAInstallBannerProps) {
                     {copy.pwaChromeGuideTitle}
                   </h3>
                   <p className="text-xs text-slate-500">
-                    Jatt Free Education AI · Standalone Offline App
+                    Free Educational Complex AI · Standalone Offline App
                   </p>
                 </div>
               </div>

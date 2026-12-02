@@ -33,7 +33,7 @@ export function DeveloperAvatar({
   return (
     <img
       src={src}
-      alt="Jatt Developer"
+      alt="Salman Arshad Jatt"
       width={px}
       height={px}
       loading="lazy"

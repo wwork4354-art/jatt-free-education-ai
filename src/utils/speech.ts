@@ -146,3 +146,95 @@ export function speakText(
   speakNext();
   return true;
 }
+
+export interface BilingualSpeechSegment {
+  text: string;
+  speechCode: string;
+  fallbackSpeechCode?: string;
+}
+
+/**
+ * Speaks a sequence of segments using per-segment voice matching so the AI Voice Teacher
+ * can read an English sentence/term in an English voice, then explain it in Urdu/Punjabi/Sindhi/Pashto/Hindi/etc.
+ */
+export function speakBilingualSegments(
+  segments: BilingualSpeechSegment[],
+  onEnd?: () => void,
+  rate = 0.95
+): boolean {
+  if (typeof window === "undefined" || !("speechSynthesis" in window)) {
+    return false;
+  }
+
+  const queue: Array<{
+    text: string;
+    speechCode: string;
+    fallbackSpeechCode?: string;
+  }> = [];
+
+  for (const seg of segments) {
+    const chunks = splitIntoSpeechChunks(seg.text, 175);
+    for (const chunk of chunks) {
+      queue.push({
+        text: chunk,
+        speechCode: seg.speechCode,
+        fallbackSpeechCode: seg.fallbackSpeechCode,
+      });
+    }
+  }
+
+  if (queue.length === 0) return false;
+
+  activeCancelToken++;
+  const myToken = activeCancelToken;
+  window.speechSynthesis.cancel();
+
+  const voices = window.speechSynthesis.getVoices();
+  const clampedRate = Math.max(0.6, Math.min(1.6, rate));
+  let index = 0;
+
+  const speakNext = () => {
+    if (myToken !== activeCancelToken) return;
+    if (index >= queue.length) {
+      onEnd?.();
+      return;
+    }
+
+    const item = queue[index];
+    let selectedVoice =
+      voices.length > 0 ? findBestVoice(voices, item.speechCode) : undefined;
+    let resolvedLang = selectedVoice?.lang ?? item.speechCode;
+
+    if (!selectedVoice && item.fallbackSpeechCode && voices.length > 0) {
+      const fallbackMatch = findBestVoice(voices, item.fallbackSpeechCode);
+      if (fallbackMatch) {
+        selectedVoice = fallbackMatch;
+        resolvedLang = fallbackMatch.lang;
+      } else {
+        resolvedLang = item.fallbackSpeechCode;
+      }
+    }
+
+    const utterance = new SpeechSynthesisUtterance(item.text);
+    utterance.lang = resolvedLang;
+    utterance.rate = clampedRate;
+    if (selectedVoice) {
+      utterance.voice = selectedVoice;
+    }
+
+    utterance.onend = () => {
+      if (myToken !== activeCancelToken) return;
+      index += 1;
+      speakNext();
+    };
+    utterance.onerror = () => {
+      if (myToken !== activeCancelToken) return;
+      onEnd?.();
+    };
+
+    window.speechSynthesis.speak(utterance);
+  };
+
+  speakNext();
+  return true;
+}

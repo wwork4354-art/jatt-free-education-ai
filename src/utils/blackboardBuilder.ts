@@ -4,7 +4,7 @@ import {
   Language,
   Lesson,
 } from "../types/education";
-import { getLessonNotes, getText } from "./localize";
+import { getLessonNotes, getQuizOptions, getText } from "./localize";
 
 function detectVisualType(text: string): BlackboardVisualType {
   if (/[<{};]|print\(|def |for |range\(|Ctrl\s*\+|<h1>|<p>|<a /i.test(text)) {
@@ -41,29 +41,59 @@ export function getLessonBlackboardSlides(
   lesson: Lesson,
   language: Language
 ): BlackboardSlide[] {
+  const isBilingual = language !== "en";
+  let baseSlides: BlackboardSlide[] | undefined;
+
   if (lesson.blackboard) {
     if (lesson.blackboard.dynamic && lesson.blackboard.dynamic.length > 0) {
-      return lesson.blackboard.dynamic;
+      baseSlides = lesson.blackboard.dynamic;
+    } else if (language === "roman" && lesson.blackboard.roman?.length) {
+      baseSlides = lesson.blackboard.roman;
+    } else if (language === "ur" && lesson.blackboard.ur?.length) {
+      baseSlides = lesson.blackboard.ur;
+    } else if (lesson.blackboard.en?.length) {
+      baseSlides = lesson.blackboard.en;
     }
-    if (language === "roman" && lesson.blackboard.roman?.length) {
-      return lesson.blackboard.roman;
+  }
+
+  if (baseSlides && baseSlides.length > 0) {
+    const hasExercise = baseSlides.some((s) => Boolean(s.practicePrompt));
+    if (hasExercise || lesson.quiz.length === 0) {
+      return baseSlides;
     }
-    if (language === "ur" && lesson.blackboard.ur?.length) {
-      return lesson.blackboard.ur;
-    }
-    if (lesson.blackboard.en?.length) {
-      return lesson.blackboard.en;
-    }
+    const firstQuiz = lesson.quiz[0];
+    const exerciseSlide: BlackboardSlide = {
+      stepNumber: baseSlides.length + 1,
+      title:
+        language === "ur"
+          ? "انٹرایکٹو بورڈ مشق (Practice)"
+          : language === "roman"
+            ? "Interactive Board Mashq (Practice)"
+            : "Interactive Board Exercise",
+      visualType: "exercise",
+      englishLine: isBilingual ? firstQuiz.question.en : undefined,
+      boardLines: [getText(firstQuiz.question, language)],
+      narration: getText(firstQuiz.question, language),
+      practicePrompt: {
+        question: getText(firstQuiz.question, language),
+        options: getQuizOptions(firstQuiz.options, language),
+        correctIndex: firstQuiz.correctIndex,
+        explanation: getText(firstQuiz.explanation, language),
+      },
+    };
+    return [...baseSlides, exerciseSlide];
   }
 
   const title = getText(lesson.title, language);
   const notes = getLessonNotes(lesson.notes, language);
+  const notesEn = lesson.notes.en;
 
   const slides: BlackboardSlide[] = [
     {
       stepNumber: 1,
       title,
       visualType: "diagram",
+      englishLine: isBilingual ? lesson.title.en : undefined,
       boardLines: splitToBoardLines(notes.overview, 3),
       diagramNodes: [
         title.slice(0, 26),
@@ -80,6 +110,7 @@ export function getLessonBlackboardSlides(
       stepNumber: slides.length + 1,
       title: `${idx + 1}. ${point.split(/[:.—-]/)[0].trim().slice(0, 46)}`,
       visualType: vType,
+      englishLine: isBilingual ? notesEn.keyPoints[idx] : undefined,
       boardLines: splitToBoardLines(point, 3),
       diagramNodes:
         vType === "diagram"
@@ -97,9 +128,33 @@ export function getLessonBlackboardSlides(
     stepNumber: slides.length + 1,
     title: notes.exampleTitle,
     visualType: detectVisualType(notes.exampleBody),
+    englishLine: isBilingual ? notesEn.exampleBody.slice(0, 140) : undefined,
     boardLines: splitToBoardLines(notes.exampleBody, 4),
     narration: `${notes.exampleTitle}. ${notes.exampleBody}`,
   });
+
+  if (lesson.quiz.length > 0) {
+    const q = lesson.quiz[0];
+    slides.push({
+      stepNumber: slides.length + 1,
+      title:
+        language === "ur"
+          ? "بورڈ پریکٹس سوال"
+          : language === "roman"
+            ? "Interactive Board Practice"
+            : "Quick Practice Check",
+      visualType: "exercise",
+      englishLine: isBilingual ? q.question.en : undefined,
+      boardLines: [getText(q.question, language)],
+      narration: getText(q.question, language),
+      practicePrompt: {
+        question: getText(q.question, language),
+        options: getQuizOptions(q.options, language),
+        correctIndex: q.correctIndex,
+        explanation: getText(q.explanation, language),
+      },
+    });
+  }
 
   return slides;
 }

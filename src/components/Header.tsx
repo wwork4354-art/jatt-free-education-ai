@@ -6,11 +6,13 @@ import {
   Globe,
   Search,
   ShieldCheck,
+  User,
   Wifi,
   WifiOff,
 } from "lucide-react";
 import { Language, NavTab } from "../types/education";
 import { getUiCopy } from "../data/translations";
+import { getCreatorCopy } from "../data/creatorTranslations";
 import {
   ALL_WORLD_LANGUAGES,
   QUICK_LANGUAGES,
@@ -26,6 +28,7 @@ interface HeaderProps {
   offlineCount: number;
   certCount: number;
   isOnline: boolean;
+  onOpenCreatorProfile: () => void;
 }
 
 export function Header({
@@ -36,8 +39,10 @@ export function Header({
   offlineCount,
   certCount,
   isOnline,
+  onOpenCreatorProfile,
 }: HeaderProps) {
   const copy = getUiCopy(language);
+  const creatorCopy = getCreatorCopy(language);
   const currentLangMeta = getWorldLanguage(language);
   const isQuickLang = QUICK_LANGUAGES.some((q) => q.code === language);
 
@@ -78,18 +83,18 @@ export function Header({
   ];
 
   return (
-    <header className="no-print sticky top-0 z-30 h-14 bg-white border-b border-slate-200">
-      <div className="max-w-6xl mx-auto h-full px-2.5 sm:px-6 flex items-center justify-between gap-1.5 sm:gap-4">
+    <header className="no-print sticky top-0 z-30 min-h-14 bg-white border-b border-slate-200">
+      <div className="max-w-7xl mx-auto px-2.5 sm:px-5 py-1.5 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
           <button
             type="button"
             onClick={() => onTabChange("home")}
-            className="flex items-center gap-1.5 sm:gap-2 text-[#0f2942] font-bold text-xs sm:text-base tracking-tight whitespace-nowrap min-w-0 min-h-[44px] focus-visible:outline-2 focus-visible:outline-emerald-600 rounded-lg"
+            className="flex items-center gap-1.5 sm:gap-2 text-[#0f2942] font-bold text-xs sm:text-sm md:text-base tracking-tight whitespace-nowrap min-w-0 min-h-[40px] focus-visible:outline-2 focus-visible:outline-emerald-600 rounded-lg"
           >
             <span className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg bg-[#0f2942] text-white flex items-center justify-center shrink-0">
               <BookOpen className="w-4 h-4" aria-hidden="true" />
             </span>
-            <span className="truncate max-w-[138px] sm:max-w-none">
+            <span className="truncate max-w-[185px] sm:max-w-none">
               {copy.brandName}
             </span>
           </button>
@@ -156,7 +161,7 @@ export function Header({
         <div
           ref={dropdownRef}
           dir="ltr"
-          className="relative flex items-center gap-1 sm:gap-1.5 shrink-0"
+          className="relative flex flex-wrap items-center justify-end gap-1.5 shrink-0 max-w-full"
         >
           <div
             role="group"
@@ -191,14 +196,14 @@ export function Header({
             onClick={() => setDropdownOpen((prev) => !prev)}
             aria-expanded={dropdownOpen}
             aria-label={copy.allWorldLanguagesBtn}
-            className={`inline-flex items-center gap-1 min-h-[36px] px-1.5 sm:px-2.5 rounded-lg border text-xs font-semibold whitespace-nowrap shrink-0 transition-colors focus-visible:outline-2 focus-visible:outline-emerald-600 ${
+            className={`inline-flex items-center gap-1 min-h-[36px] px-2 rounded-lg border text-xs font-semibold whitespace-nowrap shrink-0 transition-colors focus-visible:outline-2 focus-visible:outline-emerald-600 ${
               !isQuickLang
                 ? "bg-emerald-600 border-emerald-600 text-white"
                 : "bg-white border-slate-300 text-[#0f2942] hover:border-emerald-600"
             }`}
           >
             <Globe className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-            <span className="hidden md:inline max-w-[82px] truncate">
+            <span className="hidden xl:inline max-w-[82px] truncate">
               {!isQuickLang ? currentLangMeta.name : copy.allWorldLanguagesBtn}
             </span>
             <ChevronDown className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
@@ -206,15 +211,19 @@ export function Header({
 
           <button
             type="button"
-            onClick={() => {
-              const el = document.getElementById("developer-credit");
-              el?.scrollIntoView({ behavior: "smooth" });
-            }}
-            aria-label={copy.createdByDeveloper}
-            title={copy.createdByDeveloper}
-            className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-emerald-600 shrink-0"
+            onClick={onOpenCreatorProfile}
+            aria-label={`${creatorCopy.pillBadge}: ${creatorCopy.pillLabel}`}
+            className="inline-flex items-center gap-1.5 min-h-[36px] px-2.5 py-1 rounded-full bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 text-[#0f2942] text-[11px] sm:text-xs font-bold transition-colors focus-visible:outline-2 focus-visible:outline-emerald-600 shrink-0 max-w-full"
           >
-            <DeveloperAvatar sizeClass="w-8 h-8" px={32} />
+            <DeveloperAvatar sizeClass="w-5 h-5" px={20} />
+            <User
+              className="w-3.5 h-3.5 text-emerald-700 shrink-0 hidden sm:inline"
+              aria-hidden="true"
+            />
+            <span className="truncate">{creatorCopy.pillLabel}</span>
+            <span className="px-1.5 py-0.5 rounded-full bg-[#0f2942] text-white text-[10px] font-bold whitespace-nowrap shrink-0">
+              {creatorCopy.pillBadge}
+            </span>
           </button>
 
           {dropdownOpen && (

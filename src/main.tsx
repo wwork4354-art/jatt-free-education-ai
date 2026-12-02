@@ -35,7 +35,7 @@ createRoot(document.getElementById("root")!).render(
           Security Notice — Untrusted Frame Blocked
         </h1>
         <p className="text-sm text-slate-700 leading-relaxed">
-          For your safety, Jatt Free Education AI cannot run inside an
+          For your safety, Free Educational Complex AI cannot run inside an
           unverified third-party website frame. Please open the official app
           directly.
         </p>

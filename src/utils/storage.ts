@@ -494,3 +494,86 @@ export function saveCachedTextbookChapter(
     // ignore storage quota errors on low-RAM phones
   }
 }
+
+export interface TranslatedLessonBundle {
+  courseTitle: string;
+  subjectTag: string;
+  lessonTitle: string;
+  lessonSummary: string;
+  notes: import("../types/education").LessonNoteContent;
+  blackboardSlides: import("../types/education").BlackboardSlide[];
+  quiz: Array<{
+    id: string;
+    question: string;
+    options: string[];
+    correctIndex: number;
+    explanation: string;
+  }>;
+  textbookChapter: TextbookChapter;
+}
+
+interface CachedTranslationEntry {
+  cacheKey: string;
+  bundle: TranslatedLessonBundle;
+}
+
+const TRANSLATION_CACHE_KEY = "taleempocket_lesson_translations_v1";
+
+export function loadCachedLessonTranslation(
+  lessonId: string,
+  language: Language
+): TranslatedLessonBundle | null {
+  try {
+    const safeId = sanitizeTextInput(lessonId, 100);
+    const safeLang = sanitizeTextInput(language, 16);
+    if (!safeId || !safeLang) return null;
+    const cacheKey = `${safeId}::${safeLang}`;
+    const parsed = safeParseJson<CachedTranslationEntry[]>(
+      localStorage.getItem(TRANSLATION_CACHE_KEY)
+    );
+    if (!Array.isArray(parsed)) return null;
+    const match = parsed.find(
+      (entry) =>
+        entry &&
+        typeof entry === "object" &&
+        entry.cacheKey === cacheKey &&
+        entry.bundle &&
+        typeof entry.bundle.lessonTitle === "string"
+    );
+    return match ? match.bundle : null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveCachedLessonTranslation(
+  lessonId: string,
+  language: Language,
+  bundle: TranslatedLessonBundle
+): void {
+  try {
+    const safeId = sanitizeTextInput(lessonId, 100);
+    const safeLang = sanitizeTextInput(language, 16);
+    if (!safeId || !safeLang) return;
+    const cacheKey = `${safeId}::${safeLang}`;
+    const existing = safeParseJson<CachedTranslationEntry[]>(
+      localStorage.getItem(TRANSLATION_CACHE_KEY)
+    );
+    const list = Array.isArray(existing)
+      ? existing.filter(
+          (entry) =>
+            entry &&
+            typeof entry === "object" &&
+            typeof entry.cacheKey === "string" &&
+            entry.cacheKey !== cacheKey
+        )
+      : [];
+    const updated: CachedTranslationEntry[] = [
+      { cacheKey, bundle },
+      ...list,
+    ].slice(0, 10);
+    localStorage.setItem(TRANSLATION_CACHE_KEY, JSON.stringify(updated));
+  } catch {
+    // ignore storage quota errors
+  }
+}

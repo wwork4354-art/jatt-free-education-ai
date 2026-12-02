@@ -24,8 +24,8 @@ export default defineConfig(() => {
         ],
         manifest: {
           id: '/',
-          name: 'Jatt Free Education AI',
-          short_name: 'Jatt Edu AI',
+          name: 'Free Educational Complex AI',
+          short_name: 'Free Edu AI',
           description: '100% Free offline-ready education app from Grade 1 to PhD in 60+ languages.',
           theme_color: '#0f2942',
           background_color: '#ffffff',

@@ -7,6 +7,8 @@ import {
   EducationLevel,
   Language,
   Lesson,
+  LessonNoteContent,
+  LocalizedText,
   NavTab,
   OfflineSavedLesson,
   TextbookChapter,
@@ -18,6 +20,7 @@ import { GirlsVocationalSkillCard } from "./data/girlsVocational";
 import { ShieldCheck } from "lucide-react";
 import { getWorldLanguage } from "./data/languages";
 import { getUiCopy } from "./data/translations";
+import { getCreatorCopy } from "./data/creatorTranslations";
 import {
   checkClientCooldown,
   sanitizeDisplayName,
@@ -39,7 +42,9 @@ import {
   saveQuizScore,
   saveTutorHistory,
   saveUploadedBooks,
+  TranslatedLessonBundle,
 } from "./utils/storage";
+import { getText } from "./utils/localize";
 import { getLessonBlackboardSlides } from "./utils/blackboardBuilder";
 import { buildCourseFromBookContent } from "./utils/bookParser";
 import {
@@ -53,6 +58,7 @@ import { PWAInstallBanner } from "./components/PWAInstallBanner";
 import { BottomNav } from "./components/BottomNav";
 import { HomeView } from "./components/HomeView";
 import { DeveloperAvatar } from "./components/DeveloperAvatar";
+import { CreatorProfileModal } from "./components/CreatorProfileModal";
 import type { DiplomaDraftInput } from "./components/CertificatesView";
 
 const LessonView = lazy(() =>
@@ -71,6 +77,162 @@ const CertificatesView = lazy(() =>
     default: m.CertificatesView,
   }))
 );
+
+function makeLocalizedField(val: string, lang: Language): LocalizedText {
+  if (lang === "ur") return { en: val, ur: val };
+  if (lang === "roman") return { en: val, roman: val };
+  if (lang === "en") return { en: val };
+  return { en: val, dynamic: val };
+}
+
+function makeLocalizedNotes(
+  noteBlock: LessonNoteContent,
+  lang: Language
+): Lesson["notes"] {
+  if (lang === "ur") return { en: noteBlock, ur: noteBlock };
+  if (lang === "roman") return { en: noteBlock, roman: noteBlock };
+  if (lang === "en") return { en: noteBlock };
+  return { en: noteBlock, dynamic: noteBlock };
+}
+
+function makeLocalizedSlides(
+  slides: BlackboardSlide[],
+  lang: Language
+): NonNullable<Lesson["blackboard"]> {
+  if (lang === "ur") return { en: slides, ur: slides };
+  if (lang === "roman") return { en: slides, roman: slides };
+  if (lang === "en") return { en: slides };
+  return { en: slides, dynamic: slides };
+}
+
+function makeLocalizedOptions(
+  opts: string[],
+  lang: Language
+): Lesson["quiz"][number]["options"] {
+  if (lang === "ur") return { en: opts, ur: opts };
+  if (lang === "roman") return { en: opts, roman: opts };
+  if (lang === "en") return { en: opts };
+  return { en: opts, dynamic: opts };
+}
+
+function mapPayloadModulesToLessons(
+  raw: GeneratedCoursePayload,
+  courseId: string,
+  topicFallback: string,
+  lang: Language
+): Lesson[] {
+  const lessons: Lesson[] = [];
+  let orderCounter = 1;
+
+  (Array.isArray(raw.modules) ? raw.modules : []).forEach((mod, modIdx) => {
+    (Array.isArray(mod.lessons) ? mod.lessons : []).forEach((les, lesIdx) => {
+      const safeQuiz = Array.isArray(les.quiz)
+        ? les.quiz.slice(0, 5).map((q, qIdx) => ({
+            id: `${courseId}-m${modIdx}-l${lesIdx}-q${qIdx}`,
+            question: makeLocalizedField(q.question || "", lang),
+            options: makeLocalizedOptions(q.options ?? [], lang),
+            correctIndex:
+              typeof q.correctIndex === "number" &&
+              q.correctIndex >= 0 &&
+              q.correctIndex < (q.options?.length ?? 4)
+                ? q.correctIndex
+                : 0,
+            explanation: makeLocalizedField(q.explanation || "", lang),
+          }))
+        : [];
+
+      const noteBlock: LessonNoteContent = {
+        overview: les.overview || les.summary,
+        englishOverview:
+          lang !== "en" && les.englishOverview
+            ? sanitizeTutorOutput(les.englishOverview, 1200)
+            : undefined,
+        keyPoints: Array.isArray(les.keyPoints) ? les.keyPoints : [],
+        exampleTitle: les.exampleTitle || "Example",
+        exampleBody: les.exampleBody || "",
+      };
+
+      const safeSlides: BlackboardSlide[] = Array.isArray(les.blackboardSlides)
+        ? les.blackboardSlides.map((s, sIdx) => ({
+            stepNumber: s.stepNumber || sIdx + 1,
+            title: s.title,
+            visualType:
+              s.visualType === "formula" ||
+              s.visualType === "diagram" ||
+              s.visualType === "code" ||
+              s.visualType === "steps" ||
+              s.visualType === "exercise"
+                ? s.visualType
+                : "steps",
+            englishLine:
+              lang !== "en" && s.englishLine
+                ? sanitizeTutorOutput(s.englishLine, 220)
+                : undefined,
+            boardLines: Array.isArray(s.boardLines) ? s.boardLines : [],
+            diagramNodes: Array.isArray(s.diagramNodes)
+              ? s.diagramNodes
+              : undefined,
+            narration: s.narration || s.title,
+            practicePrompt:
+              s.practicePrompt &&
+              typeof s.practicePrompt.question === "string" &&
+              Array.isArray(s.practicePrompt.options) &&
+              s.practicePrompt.options.length >= 2
+                ? {
+                    question: sanitizeTutorOutput(s.practicePrompt.question, 240),
+                    options: s.practicePrompt.options
+                      .slice(0, 4)
+                      .map((o) => sanitizeTutorOutput(String(o), 140)),
+                    correctIndex:
+                      typeof s.practicePrompt.correctIndex === "number"
+                        ? s.practicePrompt.correctIndex
+                        : 0,
+                    explanation: sanitizeTutorOutput(
+                      s.practicePrompt.explanation || "",
+                      300
+                    ),
+                  }
+                : undefined,
+          }))
+        : [];
+
+      lessons.push({
+        id: `${courseId}-lesson-${orderCounter}`,
+        courseId,
+        moduleTitle: makeLocalizedField(
+          sanitizeTutorOutput(mod.moduleTitle || "", 120),
+          lang
+        ),
+        order: orderCounter,
+        durationMin: Math.max(3, Math.min(20, Number(les.durationMin) || 6)),
+        youtubeSearchQuery: sanitizeTextInput(
+          les.youtubeSearchQuery || `${topicFallback} ${les.title}`,
+          140
+        ),
+        youtubeSearchQueryLocal: les.youtubeSearchQueryLocal
+          ? sanitizeTextInput(les.youtubeSearchQueryLocal, 140)
+          : undefined,
+        title: makeLocalizedField(
+          sanitizeTutorOutput(les.title || "", 160),
+          lang
+        ),
+        summary: makeLocalizedField(
+          sanitizeTutorOutput(les.summary || "", 400),
+          lang
+        ),
+        notes: makeLocalizedNotes(noteBlock, lang),
+        blackboard:
+          safeSlides.length > 0
+            ? makeLocalizedSlides(safeSlides, lang)
+            : undefined,
+        quiz: safeQuiz,
+      });
+      orderCounter++;
+    });
+  });
+
+  return lessons;
+}
 
 export default function App() {
   const [language, setLanguage] = useState<Language>(() => loadLanguage());
@@ -119,6 +281,7 @@ export default function App() {
   );
   const [isProcessingBook, setIsProcessingBook] = useState(false);
   const [bookError, setBookError] = useState<string | null>(null);
+  const [creatorModalOpen, setCreatorModalOpen] = useState(false);
 
   const isOnline = useOnlineStatus();
   const langMeta = getWorldLanguage(language);
@@ -161,12 +324,14 @@ export default function App() {
     }
 
     const cleanNormalized = cleanTopic.toLowerCase();
-    const cachedMatch = generatedCourses.find(
-      (c) =>
+    const cachedMatch = generatedCourses.find((c) => {
+      const titleCandidate = `${c.title.en} ${getText(c.title, language)}`.toLowerCase();
+      return (
         c.generatedLanguageCode === language &&
-        c.title.en.toLowerCase().includes(cleanNormalized) &&
+        titleCandidate.includes(cleanNormalized) &&
         c.lessons.length > 0
-    );
+      );
+    });
     if (cachedMatch && typeof navigator !== "undefined" && !navigator.onLine) {
       handleOpenLesson(cachedMatch, cachedMatch.lessons[0], true);
       return;
@@ -209,97 +374,11 @@ export default function App() {
         : "school";
 
       const courseId = `ai-course-${Date.now()}`;
-      const lessons: Lesson[] = [];
-      let orderCounter = 1;
-
-      (Array.isArray(raw.modules) ? raw.modules : []).forEach(
-        (mod, modIdx) => {
-          (Array.isArray(mod.lessons) ? mod.lessons : []).forEach(
-            (les, lesIdx) => {
-              const safeQuiz = Array.isArray(les.quiz)
-                ? les.quiz.slice(0, 5).map((q, qIdx) => ({
-                    id: `${courseId}-m${modIdx}-l${lesIdx}-q${qIdx}`,
-                    question: { en: q.question, dynamic: q.question },
-                    options: {
-                      en: q.options ?? [],
-                      dynamic: q.options ?? [],
-                    },
-                    correctIndex:
-                      typeof q.correctIndex === "number" &&
-                      q.correctIndex >= 0 &&
-                      q.correctIndex < (q.options?.length ?? 4)
-                        ? q.correctIndex
-                        : 0,
-                    explanation: { en: q.explanation, dynamic: q.explanation },
-                  }))
-                : [];
-
-              const noteBlock = {
-                overview: les.overview || les.summary,
-                keyPoints: Array.isArray(les.keyPoints) ? les.keyPoints : [],
-                exampleTitle: les.exampleTitle || "Example",
-                exampleBody: les.exampleBody || "",
-              };
-
-              const safeSlides: BlackboardSlide[] = Array.isArray(
-                les.blackboardSlides
-              )
-                ? les.blackboardSlides.map((s, sIdx) => ({
-                    stepNumber: s.stepNumber || sIdx + 1,
-                    title: s.title,
-                    visualType:
-                      s.visualType === "formula" ||
-                      s.visualType === "diagram" ||
-                      s.visualType === "code" ||
-                      s.visualType === "steps"
-                        ? s.visualType
-                        : "steps",
-                    boardLines: Array.isArray(s.boardLines) ? s.boardLines : [],
-                    diagramNodes: Array.isArray(s.diagramNodes)
-                      ? s.diagramNodes
-                      : undefined,
-                    narration: s.narration || s.title,
-                  }))
-                : [];
-
-              lessons.push({
-                id: `${courseId}-lesson-${orderCounter}`,
-                courseId,
-                moduleTitle: {
-                  en: sanitizeTutorOutput(mod.moduleTitle || "", 120),
-                  dynamic: sanitizeTutorOutput(mod.moduleTitle || "", 120),
-                },
-                order: orderCounter,
-                durationMin: Math.max(
-                  3,
-                  Math.min(20, Number(les.durationMin) || 6)
-                ),
-                youtubeSearchQuery: sanitizeTextInput(
-                  les.youtubeSearchQuery || `${cleanTopic} ${les.title}`,
-                  140
-                ),
-                title: {
-                  en: sanitizeTutorOutput(les.title || "", 160),
-                  dynamic: sanitizeTutorOutput(les.title || "", 160),
-                },
-                summary: {
-                  en: sanitizeTutorOutput(les.summary || "", 400),
-                  dynamic: sanitizeTutorOutput(les.summary || "", 400),
-                },
-                notes: {
-                  en: noteBlock,
-                  dynamic: noteBlock,
-                },
-                blackboard:
-                  safeSlides.length > 0
-                    ? { en: safeSlides, dynamic: safeSlides }
-                    : undefined,
-                quiz: safeQuiz,
-              });
-              orderCounter++;
-            }
-          );
-        }
+      const lessons = mapPayloadModulesToLessons(
+        raw,
+        courseId,
+        cleanTopic,
+        language
       );
 
       if (lessons.length === 0) {
@@ -312,10 +391,14 @@ export default function App() {
         if (/\b(phd|doctoral|doctorate)\b/i.test(inputTopic)) return "phd";
         if (/\b(llm|master|msc|ma\b|mba|mphil)\b/i.test(inputTopic))
           return "masters";
-        if (/\b(fsc|ics|icom|inter|college|11th|12th|a[\s-]*level)\b/i.test(inputTopic))
+        if (
+          /\b(fsc|ics|icom|inter|college|1st\s*year|2nd\s*year|11th|12th|a[\s-]*level)\b/i.test(
+            inputTopic
+          )
+        )
           return "college";
         if (
-          /\b(board|matric|class\s*\d+|grade\s*\d+|9th|10th|cbse|ncert|icse|o[\s-]*level|igcse|school)\b/i.test(
+          /\b(board|matric|class\s*\d+|grade\s*\d+|7th|8th|9th|10th|cbse|ncert|icse|o[\s-]*level|igcse|school)\b/i.test(
             inputTopic
           )
         )
@@ -334,7 +417,7 @@ export default function App() {
 
       const safeOutline = Array.isArray(raw.syllabusOutline)
         ? raw.syllabusOutline
-            .slice(0, 14)
+            .slice(0, 16)
             .map((item) => sanitizeTutorOutput(String(item || ""), 120))
             .filter(Boolean)
         : undefined;
@@ -345,10 +428,11 @@ export default function App() {
         educationLevel: resolvedLevel,
         isAiGenerated: true,
         generatedLanguageCode: language,
-        subjectTag: { en: raw.subjectTag, dynamic: raw.subjectTag },
-        title: { en: raw.courseTitle, dynamic: raw.courseTitle },
-        description: { en: raw.description, dynamic: raw.description },
-        syllabusOutline: safeOutline && safeOutline.length > 0 ? safeOutline : undefined,
+        subjectTag: makeLocalizedField(raw.subjectTag || "Course", language),
+        title: makeLocalizedField(raw.courseTitle || cleanTopic, language),
+        description: makeLocalizedField(raw.description || "", language),
+        syllabusOutline:
+          safeOutline && safeOutline.length > 0 ? safeOutline : undefined,
         lessons,
       };
 
@@ -386,13 +470,21 @@ export default function App() {
     }
 
     if (typeof navigator !== "undefined" && !navigator.onLine) {
-      handleOpenLesson(skill.fallbackCourse, skill.fallbackCourse.lessons[0], true);
+      handleOpenLesson(
+        skill.fallbackCourse,
+        skill.fallbackCourse.lessons[0],
+        true
+      );
       return;
     }
 
     const cooldown = checkClientCooldown("course_gen", 3000, 6);
     if (!cooldown.allowed) {
-      handleOpenLesson(skill.fallbackCourse, skill.fallbackCourse.lessons[0], false);
+      handleOpenLesson(
+        skill.fallbackCourse,
+        skill.fallbackCourse.lessons[0],
+        false
+      );
       return;
     }
 
@@ -413,94 +505,29 @@ export default function App() {
         !result.course ||
         !Array.isArray(result.course.modules)
       ) {
-        handleOpenLesson(skill.fallbackCourse, skill.fallbackCourse.lessons[0], false);
+        handleOpenLesson(
+          skill.fallbackCourse,
+          skill.fallbackCourse.lessons[0],
+          false
+        );
         return;
       }
 
       const raw = result.course;
       const courseId = `ai-girl-${skill.id}-${Date.now()}`;
-      const lessons: Lesson[] = [];
-      let orderCounter = 1;
-
-      raw.modules.forEach((mod, modIdx) => {
-        (Array.isArray(mod.lessons) ? mod.lessons : []).forEach(
-          (les, lesIdx) => {
-            const safeQuiz = Array.isArray(les.quiz)
-              ? les.quiz.slice(0, 5).map((q, qIdx) => ({
-                  id: `${courseId}-m${modIdx}-l${lesIdx}-q${qIdx}`,
-                  question: { en: q.question, dynamic: q.question },
-                  options: {
-                    en: q.options ?? [],
-                    dynamic: q.options ?? [],
-                  },
-                  correctIndex:
-                    typeof q.correctIndex === "number" &&
-                    q.correctIndex >= 0 &&
-                    q.correctIndex < (q.options?.length ?? 4)
-                      ? q.correctIndex
-                      : 0,
-                  explanation: { en: q.explanation, dynamic: q.explanation },
-                }))
-              : [];
-
-            const noteBlock = {
-              overview: les.overview || les.summary,
-              keyPoints: Array.isArray(les.keyPoints) ? les.keyPoints : [],
-              exampleTitle: les.exampleTitle || "Example",
-              exampleBody: les.exampleBody || "",
-            };
-
-            const safeSlides: BlackboardSlide[] = Array.isArray(
-              les.blackboardSlides
-            )
-              ? les.blackboardSlides.map((s, sIdx) => ({
-                  stepNumber: s.stepNumber || sIdx + 1,
-                  title: s.title,
-                  visualType:
-                    s.visualType === "formula" ||
-                    s.visualType === "diagram" ||
-                    s.visualType === "code" ||
-                    s.visualType === "steps"
-                      ? s.visualType
-                      : "steps",
-                  boardLines: Array.isArray(s.boardLines) ? s.boardLines : [],
-                  diagramNodes: Array.isArray(s.diagramNodes)
-                    ? s.diagramNodes
-                    : undefined,
-                  narration: s.narration || s.title,
-                }))
-              : [];
-
-            lessons.push({
-              id: `${courseId}-lesson-${orderCounter}`,
-              courseId,
-              moduleTitle: { en: mod.moduleTitle, dynamic: mod.moduleTitle },
-              order: orderCounter,
-              durationMin: Math.max(
-                3,
-                Math.min(20, Number(les.durationMin) || 6)
-              ),
-              youtubeSearchQuery:
-                les.youtubeSearchQuery || `${skill.title.en} ${les.title}`,
-              title: { en: les.title, dynamic: les.title },
-              summary: { en: les.summary, dynamic: les.summary },
-              notes: {
-                en: noteBlock,
-                dynamic: noteBlock,
-              },
-              blackboard:
-                safeSlides.length > 0
-                  ? { en: safeSlides, dynamic: safeSlides }
-                  : undefined,
-              quiz: safeQuiz,
-            });
-            orderCounter++;
-          }
-        );
-      });
+      const lessons = mapPayloadModulesToLessons(
+        raw,
+        courseId,
+        skill.title.en,
+        language
+      );
 
       if (lessons.length === 0) {
-        handleOpenLesson(skill.fallbackCourse, skill.fallbackCourse.lessons[0], false);
+        handleOpenLesson(
+          skill.fallbackCourse,
+          skill.fallbackCourse.lessons[0],
+          false
+        );
         return;
       }
 
@@ -510,9 +537,9 @@ export default function App() {
         educationLevel: "vocational",
         isAiGenerated: true,
         generatedLanguageCode: language,
-        subjectTag: { en: raw.subjectTag, dynamic: raw.subjectTag },
-        title: { en: raw.courseTitle, dynamic: raw.courseTitle },
-        description: { en: raw.description, dynamic: raw.description },
+        subjectTag: makeLocalizedField(raw.subjectTag || "Skills", language),
+        title: makeLocalizedField(raw.courseTitle || skill.title.en, language),
+        description: makeLocalizedField(raw.description || "", language),
         lessons,
       };
 
@@ -521,7 +548,11 @@ export default function App() {
       saveGeneratedCourses(updated);
       handleOpenLesson(newCourse, newCourse.lessons[0], false);
     } catch {
-      handleOpenLesson(skill.fallbackCourse, skill.fallbackCourse.lessons[0], false);
+      handleOpenLesson(
+        skill.fallbackCourse,
+        skill.fallbackCourse.lessons[0],
+        false
+      );
     } finally {
       setLoadingSkillId(null);
     }
@@ -536,7 +567,8 @@ export default function App() {
   const handleToggleSaveOffline = (
     course: Course,
     lesson: Lesson,
-    activeChapter?: TextbookChapter
+    activeChapter?: TextbookChapter,
+    activeTranslatedBundle?: TranslatedLessonBundle | null
   ) => {
     const exists = offlineNotes.some((n) => n.lessonId === lesson.id);
     let updated: OfflineSavedLesson[];
@@ -561,14 +593,55 @@ export default function App() {
           }
         : lesson.textbookChapter;
 
-      // Snapshot blackboard slides and written textbook chapter so offline mode works 100% offline
+      const mergeLocalizedText = (
+        base: LocalizedText,
+        val?: string
+      ): LocalizedText => {
+        if (!val) return base;
+        if (language === "ur") return { ...base, ur: val };
+        if (language === "roman") return { ...base, roman: val };
+        if (language === "en") return { ...base, en: val };
+        return { ...base, dynamic: val };
+      };
+
       const fullLessonSnapshot: Lesson = {
         ...lesson,
-        blackboard: lesson.blackboard ?? {
-          en: getLessonBlackboardSlides(lesson, "en"),
-          roman: getLessonBlackboardSlides(lesson, "roman"),
-          ur: getLessonBlackboardSlides(lesson, "ur"),
-        },
+        title: mergeLocalizedText(
+          lesson.title,
+          activeTranslatedBundle?.lessonTitle
+        ),
+        summary: mergeLocalizedText(
+          lesson.summary,
+          activeTranslatedBundle?.lessonSummary
+        ),
+        notes: activeTranslatedBundle?.notes
+          ? {
+              ...lesson.notes,
+              ...(language === "ur"
+                ? { ur: activeTranslatedBundle.notes }
+                : language === "roman"
+                  ? { roman: activeTranslatedBundle.notes }
+                  : language === "en"
+                    ? { en: activeTranslatedBundle.notes }
+                    : { dynamic: activeTranslatedBundle.notes }),
+            }
+          : lesson.notes,
+        blackboard: activeTranslatedBundle?.blackboardSlides?.length
+          ? {
+              ...(lesson.blackboard ?? { en: getLessonBlackboardSlides(lesson, "en") }),
+              ...(language === "ur"
+                ? { ur: activeTranslatedBundle.blackboardSlides }
+                : language === "roman"
+                  ? { roman: activeTranslatedBundle.blackboardSlides }
+                  : language === "en"
+                    ? { en: activeTranslatedBundle.blackboardSlides }
+                    : { dynamic: activeTranslatedBundle.blackboardSlides }),
+            }
+          : lesson.blackboard ?? {
+              en: getLessonBlackboardSlides(lesson, "en"),
+              roman: getLessonBlackboardSlides(lesson, "roman"),
+              ur: getLessonBlackboardSlides(lesson, "ur"),
+            },
         textbookChapter: savedTextbookSnapshot,
       };
 
@@ -577,7 +650,10 @@ export default function App() {
         courseId: course.id,
         categoryId: course.categoryId,
         savedAt: today,
-        courseTitle: course.title,
+        courseTitle: mergeLocalizedText(
+          course.title,
+          activeTranslatedBundle?.courseTitle
+        ),
         lesson: fullLessonSnapshot,
       };
       updated = [newEntry, ...offlineNotes];
@@ -678,7 +754,10 @@ export default function App() {
         en: "Official Diploma / Completion",
         dynamic: "Official Diploma / Completion",
       },
-      scorePercent: Math.max(60, Math.min(100, Number(draft.scorePercent) || 90)),
+      scorePercent: Math.max(
+        60,
+        Math.min(100, Number(draft.scorePercent) || 90)
+      ),
       issuedAt: sanitizeTextInput(draft.issueDate, 32),
       verificationCode: code,
     };
@@ -740,98 +819,12 @@ export default function App() {
           Array.isArray(result.course.modules)
         ) {
           const raw: GeneratedCoursePayload = result.course;
-          const aiLessons: Lesson[] = [];
-          let orderCounter = 1;
-
-          raw.modules.forEach((mod, modIdx) => {
-            (Array.isArray(mod.lessons) ? mod.lessons : []).forEach(
-              (les, lesIdx) => {
-                const safeQuiz = Array.isArray(les.quiz)
-                  ? les.quiz.slice(0, 5).map((q, qIdx) => ({
-                      id: `${courseId}-m${modIdx}-l${lesIdx}-q${qIdx}`,
-                      question: { en: q.question, dynamic: q.question },
-                      options: {
-                        en: q.options ?? [],
-                        dynamic: q.options ?? [],
-                      },
-                      correctIndex:
-                        typeof q.correctIndex === "number" &&
-                        q.correctIndex >= 0 &&
-                        q.correctIndex < (q.options?.length ?? 4)
-                          ? q.correctIndex
-                          : 0,
-                      explanation: {
-                        en: q.explanation,
-                        dynamic: q.explanation,
-                      },
-                    }))
-                  : [];
-
-                const noteBlock = {
-                  overview: les.overview || les.summary,
-                  keyPoints: Array.isArray(les.keyPoints) ? les.keyPoints : [],
-                  exampleTitle: les.exampleTitle || "Textbook Example",
-                  exampleBody: les.exampleBody || "",
-                };
-
-                const safeSlides: BlackboardSlide[] = Array.isArray(
-                  les.blackboardSlides
-                )
-                  ? les.blackboardSlides.map((s, sIdx) => ({
-                      stepNumber: s.stepNumber || sIdx + 1,
-                      title: s.title,
-                      visualType:
-                        s.visualType === "formula" ||
-                        s.visualType === "diagram" ||
-                        s.visualType === "code" ||
-                        s.visualType === "steps"
-                          ? s.visualType
-                          : "steps",
-                      boardLines: Array.isArray(s.boardLines)
-                        ? s.boardLines
-                        : [],
-                      diagramNodes: Array.isArray(s.diagramNodes)
-                        ? s.diagramNodes
-                        : undefined,
-                      narration: s.narration || s.title,
-                    }))
-                  : [];
-
-                aiLessons.push({
-                  id: `${courseId}-lesson-${orderCounter}`,
-                  courseId,
-                  moduleTitle: {
-                    en: sanitizeTutorOutput(mod.moduleTitle || "", 120),
-                    dynamic: sanitizeTutorOutput(mod.moduleTitle || "", 120),
-                  },
-                  order: orderCounter,
-                  durationMin: Math.max(
-                    3,
-                    Math.min(20, Number(les.durationMin) || 6)
-                  ),
-                  youtubeSearchQuery: sanitizeTextInput(
-                    les.youtubeSearchQuery || `${payload.title} ${les.title}`,
-                    140
-                  ),
-                  title: {
-                    en: sanitizeTutorOutput(les.title || "", 160),
-                    dynamic: sanitizeTutorOutput(les.title || "", 160),
-                  },
-                  summary: {
-                    en: sanitizeTutorOutput(les.summary || "", 400),
-                    dynamic: sanitizeTutorOutput(les.summary || "", 400),
-                  },
-                  notes: { en: noteBlock, dynamic: noteBlock },
-                  blackboard:
-                    safeSlides.length > 0
-                      ? { en: safeSlides, dynamic: safeSlides }
-                      : undefined,
-                  quiz: safeQuiz,
-                });
-                orderCounter++;
-              }
-            );
-          });
+          const aiLessons = mapPayloadModulesToLessons(
+            raw,
+            courseId,
+            payload.title,
+            language
+          );
 
           if (aiLessons.length > 0) {
             finalCourse = {
@@ -841,24 +834,18 @@ export default function App() {
               educationLevel: payload.educationLevel,
               isAiGenerated: true,
               generatedLanguageCode: language,
-              subjectTag: {
-                en: sanitizeTextInput(raw.subjectTag || "Govt Syllabus", 60),
-                dynamic: sanitizeTextInput(
-                  raw.subjectTag || "Govt Syllabus",
-                  60
-                ),
-              },
-              title: {
-                en: sanitizeTutorOutput(raw.courseTitle || payload.title, 140),
-                dynamic: sanitizeTutorOutput(
-                  raw.courseTitle || payload.title,
-                  140
-                ),
-              },
-              description: {
-                en: sanitizeTutorOutput(raw.description || "", 320),
-                dynamic: sanitizeTutorOutput(raw.description || "", 320),
-              },
+              subjectTag: makeLocalizedField(
+                sanitizeTextInput(raw.subjectTag || "Govt Syllabus", 60),
+                language
+              ),
+              title: makeLocalizedField(
+                sanitizeTutorOutput(raw.courseTitle || payload.title, 140),
+                language
+              ),
+              description: makeLocalizedField(
+                sanitizeTutorOutput(raw.description || "", 320),
+                language
+              ),
               lessons: aiLessons,
             };
           }
@@ -967,6 +954,7 @@ export default function App() {
         offlineCount={offlineNotes.length}
         certCount={certificates.length}
         isOnline={isOnline}
+        onOpenCreatorProfile={() => setCreatorModalOpen(true)}
       />
 
       <PWAInstallBanner language={language} />
@@ -986,11 +974,12 @@ export default function App() {
               lesson={activeCourseLesson.lesson}
               offlineReaderMode={activeCourseLesson.offlineReaderMode}
               isSavedOffline={savedLessonIds.has(activeCourseLesson.lesson.id)}
-              onToggleSaveOffline={(activeChapter) =>
+              onToggleSaveOffline={(activeChapter, activeBundle) =>
                 handleToggleSaveOffline(
                   activeCourseLesson.course,
                   activeCourseLesson.lesson,
-                  activeChapter
+                  activeChapter,
+                  activeBundle
                 )
               }
               onBack={() => setActiveCourseLesson(null)}
@@ -1101,18 +1090,28 @@ export default function App() {
         </div>
 
         <div className="border-t border-slate-200 pt-4 flex flex-wrap items-center justify-between gap-3">
-          <div className="inline-flex items-center gap-2.5 px-3.5 py-2 rounded-xl bg-slate-50 border border-slate-200">
+          <button
+            type="button"
+            onClick={() => setCreatorModalOpen(true)}
+            className="inline-flex items-center gap-2.5 px-3.5 py-2 rounded-xl bg-slate-50 hover:bg-emerald-50 border border-slate-200 hover:border-emerald-300 transition-colors text-start"
+          >
             <DeveloperAvatar sizeClass="w-7 h-7" px={28} />
             <span className="text-xs font-bold text-[#0f2942] leading-snug">
-              {getUiCopy(language).createdByDeveloper}
+              {getCreatorCopy(language).tagline}
             </span>
-          </div>
+          </button>
           <p className="text-xs text-slate-500">
             {getUiCopy(language).brandName} ·{" "}
             {getUiCopy(language).developerTagline}
           </p>
         </div>
       </footer>
+
+      <CreatorProfileModal
+        isOpen={creatorModalOpen}
+        onClose={() => setCreatorModalOpen(false)}
+        language={language}
+      />
 
       <BottomNav
         language={language}

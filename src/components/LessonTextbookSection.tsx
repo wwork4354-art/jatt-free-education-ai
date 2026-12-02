@@ -1,11 +1,14 @@
 import { useState } from "react";
 import {
+  Award,
   Bookmark,
   BookmarkCheck,
   BookOpenCheck,
   ChevronDown,
   ChevronUp,
+  FileText,
   HelpCircle,
+  Languages,
   Lightbulb,
   Loader2,
   Sparkles,
@@ -36,6 +39,7 @@ export function LessonTextbookSection({
   onToggleSaveOffline,
 }: LessonTextbookSectionProps) {
   const copy = getUiCopy(language);
+  const isBilingual = language !== "en";
   const [fontScaleIdx, setFontScaleIdx] = useState(1);
   const [revealedAnswers, setRevealedAnswers] = useState<
     Record<number, boolean>
@@ -52,13 +56,23 @@ export function LessonTextbookSection({
       aria-labelledby="textbook-chapter-heading"
       className="rounded-2xl bg-[#fffdf8] border border-amber-200/80 shadow-xs p-5 sm:p-7 space-y-6"
     >
-      {/* Top Toolbar: Chapter Header + Font Size Controls + Save Chapter Offline */}
-      <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-amber-200/70">
-        <div className="space-y-1">
-          <div className="inline-flex items-center gap-2 text-emerald-800">
-            <BookOpenCheck className="w-5 h-5 shrink-0" aria-hidden="true" />
-            <span className="text-xs font-bold uppercase tracking-wide">
-              {copy.textbookChapterHeading}
+      {/* Top Toolbar: Chapter Header + Mode Badge + Font Size Controls + Save Chapter Offline */}
+      <div className="flex flex-wrap items-start justify-between gap-3 pb-4 border-b border-amber-200/70">
+        <div className="space-y-1.5">
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="inline-flex items-center gap-2 text-emerald-800">
+              <BookOpenCheck className="w-5 h-5 shrink-0" aria-hidden="true" />
+              <span className="text-xs font-bold uppercase tracking-wide">
+                {copy.textbookChapterHeading}
+              </span>
+            </div>
+            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md bg-emerald-100 text-emerald-900 text-[11px] font-bold">
+              <Languages className="w-3 h-3 shrink-0" aria-hidden="true" />
+              <span>
+                {isBilingual
+                  ? copy.bilingualModeBadge
+                  : copy.englishOnlyModeBadge}
+              </span>
             </span>
           </div>
           <h2
@@ -67,6 +81,11 @@ export function LessonTextbookSection({
           >
             {chapter.chapterTitle}
           </h2>
+          {chapter.authorOrSource && (
+            <p className="text-xs sm:text-sm font-semibold text-amber-900/90">
+              {chapter.authorOrSource}
+            </p>
+          )}
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -154,18 +173,43 @@ export function LessonTextbookSection({
         </div>
       )}
 
-      {/* Detailed Concept Explanation Sections */}
+      {/* Detailed Concept Explanation Sections (Teacher-Style Bilingual vs Pure English) */}
       <div className="space-y-6">
         {chapter.sections.map((section, idx) => (
-          <article key={idx} className="space-y-2.5">
+          <article key={idx} className="space-y-3">
             <h3 className="text-lg sm:text-xl font-bold text-[#0f2942] border-s-4 border-emerald-600 ps-3">
               {section.heading}
             </h3>
-            <p
-              className={`text-slate-800 whitespace-pre-line ${bodyFontClass}`}
-            >
-              {section.body}
-            </p>
+
+            {isBilingual && section.englishText && (
+              <div
+                dir="ltr"
+                className="rounded-xl bg-slate-50 border border-slate-200 p-3.5 sm:p-4 space-y-1 text-left"
+              >
+                <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                  {copy.bilingualOriginalEnglishLabel}
+                </p>
+                <p
+                  className={`text-slate-900 whitespace-pre-line font-medium ${bodyFontClass}`}
+                >
+                  {section.englishText}
+                </p>
+              </div>
+            )}
+
+            <div className="space-y-1">
+              {isBilingual && section.englishText && (
+                <p className="text-[11px] font-bold text-emerald-700">
+                  {copy.bilingualTeacherExplainLabel}
+                </p>
+              )}
+              <p
+                className={`text-slate-800 whitespace-pre-line ${bodyFontClass}`}
+              >
+                {section.body}
+              </p>
+            </div>
+
             {section.bullets && section.bullets.length > 0 && (
               <ul className="space-y-1.5 pt-1 ps-2">
                 {section.bullets.map((bullet, bIdx) => (
@@ -186,6 +230,47 @@ export function LessonTextbookSection({
         ))}
       </div>
 
+      {/* Key Textbook Paragraphs — English & Selected Language Translation */}
+      {isBilingual &&
+        chapter.translationPassages &&
+        chapter.translationPassages.length > 0 && (
+          <div className="space-y-3 pt-2 border-t border-amber-200/70">
+            <div className="inline-flex items-center gap-2 text-[#0f2942]">
+              <FileText className="w-4 h-4 text-emerald-700 shrink-0" aria-hidden="true" />
+              <h3 className="text-base font-bold">
+                {copy.textbookTranslationPassagesLabel}
+              </h3>
+            </div>
+            <div className="space-y-3">
+              {chapter.translationPassages.map((passage, pIdx) => (
+                <div
+                  key={pIdx}
+                  className="rounded-xl bg-white border border-slate-200 p-4 space-y-2.5"
+                >
+                  <div dir="ltr" className="text-left space-y-1">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                      {copy.bilingualOriginalEnglishLabel}
+                    </span>
+                    <p
+                      className={`text-slate-900 font-medium ${bodyFontClass}`}
+                    >
+                      {passage.english}
+                    </p>
+                  </div>
+                  <div className="pt-2 border-t border-slate-100 space-y-1">
+                    <span className="text-[11px] font-bold text-emerald-700">
+                      {copy.bilingualTeacherExplainLabel}
+                    </span>
+                    <p className={`text-slate-800 ${bodyFontClass}`}>
+                      {passage.translation}
+                    </p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
       {/* Real-Life Examples / Solved Steps */}
       {chapter.realLifeExamplesBody && (
         <div className="rounded-xl bg-slate-50 border border-slate-200 p-4 sm:p-5 space-y-2">
@@ -200,6 +285,97 @@ export function LessonTextbookSection({
           >
             {chapter.realLifeExamplesBody}
           </p>
+        </div>
+      )}
+
+      {/* Board-Pattern Short Questions & Answers */}
+      {chapter.shortQuestions && chapter.shortQuestions.length > 0 && (
+        <div className="space-y-3 pt-2 border-t border-amber-200/70">
+          <div className="inline-flex items-center gap-2 text-[#0f2942]">
+            <HelpCircle className="w-4 h-4 text-emerald-700 shrink-0" aria-hidden="true" />
+            <h3 className="text-base font-bold">
+              {copy.textbookShortQuestionsLabel}
+            </h3>
+          </div>
+          <div className="space-y-3">
+            {chapter.shortQuestions.map((sq, idx) => (
+              <div
+                key={idx}
+                className="rounded-xl bg-white border border-slate-200 p-4 space-y-2"
+              >
+                {isBilingual && sq.questionEnglish && (
+                  <p
+                    dir="ltr"
+                    className={`font-bold text-[#0f2942] text-left ${bodyFontClass}`}
+                  >
+                    <span className="tabular-nums me-1.5">Q{idx + 1}.</span>
+                    {sq.questionEnglish}
+                  </p>
+                )}
+                {(!isBilingual ||
+                  !sq.questionEnglish ||
+                  sq.question !== sq.questionEnglish) && (
+                  <p className={`font-semibold text-[#0f2942] ${bodyFontClass}`}>
+                    {!sq.questionEnglish && (
+                      <span className="tabular-nums me-1.5">Q{idx + 1}.</span>
+                    )}
+                    {sq.question}
+                  </p>
+                )}
+
+                <div className="rounded-lg bg-emerald-50/70 border border-emerald-200/80 p-3 space-y-1.5">
+                  {isBilingual && sq.answerEnglish && (
+                    <p
+                      dir="ltr"
+                      className="text-xs sm:text-sm text-slate-800 font-medium text-left leading-relaxed"
+                    >
+                      {sq.answerEnglish}
+                    </p>
+                  )}
+                  <p className={`text-emerald-950 ${bodyFontClass}`}>
+                    {sq.answer}
+                  </p>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Important Synonyms & Vocabulary */}
+      {chapter.synonymsAndVocab && chapter.synonymsAndVocab.length > 0 && (
+        <div className="space-y-3 pt-2 border-t border-amber-200/70">
+          <h3 className="text-base font-bold text-[#0f2942]">
+            {copy.textbookSynonymsLabel}
+          </h3>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            {chapter.synonymsAndVocab.map((sv, idx) => (
+              <div
+                key={idx}
+                className="rounded-xl bg-white border border-slate-200 p-3 flex flex-col justify-between gap-1"
+              >
+                <span
+                  dir="ltr"
+                  className="text-sm font-bold text-[#0f2942] text-left"
+                >
+                  {sv.word}
+                </span>
+                {sv.englishMeaning && (
+                  <span
+                    dir="ltr"
+                    className="text-xs text-slate-600 text-left"
+                  >
+                    {sv.englishMeaning}
+                  </span>
+                )}
+                {isBilingual && sv.targetTranslation && (
+                  <span className="text-xs sm:text-sm font-semibold text-emerald-800">
+                    {sv.targetTranslation}
+                  </span>
+                )}
+              </div>
+            ))}
+          </div>
         </div>
       )}
 
@@ -227,6 +403,21 @@ export function LessonTextbookSection({
               </div>
             ))}
           </dl>
+        </div>
+      )}
+
+      {/* Moral & Central Theme */}
+      {chapter.moralOrTheme && (
+        <div className="rounded-xl bg-emerald-50 border border-emerald-200 p-4 sm:p-5 space-y-1.5">
+          <div className="inline-flex items-center gap-2 text-emerald-900">
+            <Award className="w-4 h-4 text-emerald-700 shrink-0" aria-hidden="true" />
+            <h3 className="text-xs sm:text-sm font-bold">
+              {copy.textbookMoralThemeLabel}
+            </h3>
+          </div>
+          <p className={`text-emerald-950 ${bodyFontClass}`}>
+            {chapter.moralOrTheme}
+          </p>
         </div>
       )}
 

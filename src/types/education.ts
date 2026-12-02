@@ -13,15 +13,29 @@ export type EducationLevel =
 
 export type NavTab = "home" | "offline" | "tutor" | "certificates";
 
-export type BlackboardVisualType = "formula" | "diagram" | "code" | "steps";
+export type BlackboardVisualType =
+  | "formula"
+  | "diagram"
+  | "code"
+  | "steps"
+  | "exercise";
+
+export interface BlackboardPracticePrompt {
+  question: string;
+  options: string[];
+  correctIndex: number;
+  explanation: string;
+}
 
 export interface BlackboardSlide {
   stepNumber: number;
   title: string;
   visualType: BlackboardVisualType;
+  englishLine?: string;
   boardLines: string[];
   diagramNodes?: string[];
   narration: string;
+  practicePrompt?: BlackboardPracticePrompt;
 }
 
 export interface LocalizedText {
@@ -33,13 +47,33 @@ export interface LocalizedText {
 
 export interface LessonNoteContent {
   overview: string;
+  englishOverview?: string;
   keyPoints: string[];
   exampleTitle: string;
   exampleBody: string;
 }
 
+export interface BilingualPair {
+  english: string;
+  translation: string;
+}
+
+export interface BoardShortQuestion {
+  questionEnglish?: string;
+  question: string;
+  answerEnglish?: string;
+  answer: string;
+}
+
+export interface BoardSynonymItem {
+  word: string;
+  englishMeaning: string;
+  targetTranslation: string;
+}
+
 export interface TextbookSection {
   heading: string;
+  englishText?: string;
   body: string;
   bullets?: string[];
 }
@@ -51,11 +85,17 @@ export interface TextbookPracticeQuestion {
 
 export interface TextbookChapter {
   chapterTitle: string;
+  authorOrSource?: string;
+  teachingMode?: "english" | "bilingual";
   learningObjectives: string[];
   sections: TextbookSection[];
+  translationPassages?: BilingualPair[];
   realLifeExamplesTitle: string;
   realLifeExamplesBody: string;
+  shortQuestions?: BoardShortQuestion[];
+  synonymsAndVocab?: BoardSynonymItem[];
   keyFormulasAndDefinitions: Array<{ term: string; detail: string }>;
+  moralOrTheme?: string;
   revisionSummary: string;
   practiceQuestions: TextbookPracticeQuestion[];
   isAiGenerated?: boolean;
@@ -82,6 +122,7 @@ export interface Lesson {
   durationMin: number;
   youtubeId?: string;
   youtubeSearchQuery?: string;
+  youtubeSearchQueryLocal?: string;
   title: LocalizedText;
   summary: LocalizedText;
   notes: {

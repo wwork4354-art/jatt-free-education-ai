@@ -38,7 +38,7 @@ export class ErrorBoundary extends Component<
               Something went wrong
             </h1>
             <p className="text-sm text-slate-600">
-              Jatt Free Education AI hit a temporary issue. Your offline notes
+              Free Educational Complex AI hit a temporary issue. Your offline notes
               and certificates remain saved safely on your device.
             </p>
             <button

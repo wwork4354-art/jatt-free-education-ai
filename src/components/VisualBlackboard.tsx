@@ -1,18 +1,26 @@
 import { useEffect, useRef, useState } from "react";
 import {
+  CheckCircle2,
   ChevronLeft,
   ChevronRight,
+  HelpCircle,
   Pause,
   Play,
   RotateCcw,
   Volume2,
   VolumeX,
   X,
+  XCircle,
 } from "lucide-react";
 import { BlackboardSlide, Language } from "../types/education";
 import { getUiCopy } from "../data/translations";
 import { getWorldLanguage } from "../data/languages";
-import { speakText, stopSpeaking } from "../utils/speech";
+import {
+  BilingualSpeechSegment,
+  speakBilingualSegments,
+  speakText,
+  stopSpeaking,
+} from "../utils/speech";
 
 interface VisualBlackboardProps {
   language: Language;
@@ -113,6 +121,7 @@ export function VisualBlackboard({
   const copy = getUiCopy(language);
   const langMeta = getWorldLanguage(language);
   const isRtl = Boolean(langMeta.isRtl);
+  const isBilingual = language !== "en";
   const speechCode = speechCodeOverride ?? langMeta.speechCode;
   const fallbackSpeechCode =
     fallbackSpeechCodeOverride ?? langMeta.fallbackSpeechCode;
@@ -120,6 +129,9 @@ export function VisualBlackboard({
   const [stepIdx, setStepIdx] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
   const [voiceEnabled, setVoiceEnabled] = useState(true);
+  const [selectedExerciseOpt, setSelectedExerciseOpt] = useState<number | null>(
+    null
+  );
   const timerRef = useRef<number | null>(null);
 
   const safeSlides = slides.length > 0 ? slides : [];
@@ -138,9 +150,14 @@ export function VisualBlackboard({
   useEffect(() => {
     setStepIdx(0);
     setIsPlaying(false);
+    setSelectedExerciseOpt(null);
     clearAutoTimer();
     stopSpeaking();
   }, [slides]);
+
+  useEffect(() => {
+    setSelectedExerciseOpt(null);
+  }, [stepIdx]);
 
   useEffect(() => {
     return () => {
@@ -164,15 +181,37 @@ export function VisualBlackboard({
     };
 
     if (voiceEnabled) {
-      const spoken = speakText(
-        currentSlide.narration,
-        speechCode,
-        () => {
-          timerRef.current = window.setTimeout(advanceOrStop, 650);
-        },
-        0.95,
-        fallbackSpeechCode
-      );
+      let spoken = false;
+      if (isBilingual && currentSlide.englishLine) {
+        const segments: BilingualSpeechSegment[] = [
+          {
+            text: currentSlide.englishLine,
+            speechCode: "en-US",
+          },
+          {
+            text: currentSlide.narration,
+            speechCode,
+            fallbackSpeechCode,
+          },
+        ];
+        spoken = speakBilingualSegments(
+          segments,
+          () => {
+            timerRef.current = window.setTimeout(advanceOrStop, 650);
+          },
+          0.95
+        );
+      } else {
+        spoken = speakText(
+          currentSlide.narration,
+          speechCode,
+          () => {
+            timerRef.current = window.setTimeout(advanceOrStop, 650);
+          },
+          0.95,
+          fallbackSpeechCode
+        );
+      }
       if (!spoken) {
         timerRef.current = window.setTimeout(advanceOrStop, 4500);
       }
@@ -190,6 +229,7 @@ export function VisualBlackboard({
     voiceEnabled,
     currentSlide,
     safeSlides.length,
+    isBilingual,
     speechCode,
     fallbackSpeechCode,
   ]);
@@ -213,9 +253,6 @@ export function VisualBlackboard({
     clearAutoTimer();
     stopSpeaking();
     setStepIdx(idx);
-    if (isPlaying) {
-      // keep playing from selected step
-    }
   };
 
   const handleReplay = () => {
@@ -231,6 +268,12 @@ export function VisualBlackboard({
     }
     setVoiceEnabled((prev) => !prev);
   };
+
+  const exercise = currentSlide.practicePrompt;
+  const isExerciseCorrect =
+    exercise && selectedExerciseOpt !== null
+      ? selectedExerciseOpt === exercise.correctIndex
+      : false;
 
   return (
     <section
@@ -320,7 +363,7 @@ export function VisualBlackboard({
       {/* Main Chalkboard Canvas */}
       <div
         key={stepIdx}
-        className="p-4 sm:p-6 min-h-[230px] flex flex-col justify-between gap-4 transition-opacity duration-200"
+        className="p-4 sm:p-6 min-h-[240px] flex flex-col justify-between gap-4 transition-opacity duration-200"
       >
         <div className="space-y-4">
           <div className="flex items-baseline gap-2">
@@ -331,6 +374,20 @@ export function VisualBlackboard({
               {currentSlide.title}
             </h4>
           </div>
+
+          {isBilingual && currentSlide.englishLine && (
+            <div
+              dir="ltr"
+              className="rounded-xl bg-[#091c17] border border-emerald-400/35 px-3.5 py-2.5 space-y-1 text-left"
+            >
+              <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-300">
+                {copy.bilingualOriginalEnglishLabel}
+              </span>
+              <p className="text-sm sm:text-base font-medium text-white leading-relaxed">
+                {currentSlide.englishLine}
+              </p>
+            </div>
+          )}
 
           {currentSlide.visualType === "diagram" &&
             currentSlide.diagramNodes &&
@@ -377,6 +434,92 @@ export function VisualBlackboard({
                 </li>
               ))}
             </ul>
+          )}
+
+          {exercise && exercise.options.length > 0 && (
+            <div className="rounded-xl bg-[#0a221c] border border-amber-300/40 p-3.5 sm:p-4 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 text-xs font-bold text-amber-200">
+                  <HelpCircle className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>{copy.boardQuickCheckLabel}</span>
+                </span>
+                <span className="text-[11px] text-emerald-200">
+                  {copy.boardTryExerciseHint}
+                </span>
+              </div>
+
+              <p className="text-sm sm:text-base font-semibold text-white leading-snug">
+                {exercise.question}
+              </p>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                {exercise.options.map((opt, oIdx) => {
+                  const isSelected = selectedExerciseOpt === oIdx;
+                  const isRight = oIdx === exercise.correctIndex;
+                  const answered = selectedExerciseOpt !== null;
+
+                  let btnClass =
+                    "bg-[#11332a] border-[#225849] text-slate-100 hover:border-amber-300";
+                  if (answered) {
+                    if (isRight) {
+                      btnClass =
+                        "bg-emerald-700 border-emerald-400 text-white font-semibold";
+                    } else if (isSelected && !isRight) {
+                      btnClass = "bg-rose-800 border-rose-400 text-white";
+                    } else {
+                      btnClass =
+                        "bg-[#0d2720] border-[#1b4337] text-slate-400";
+                    }
+                  }
+
+                  return (
+                    <button
+                      key={oIdx}
+                      type="button"
+                      onClick={() => {
+                        clearAutoTimer();
+                        setIsPlaying(false);
+                        setSelectedExerciseOpt(oIdx);
+                      }}
+                      className={`min-h-[42px] px-3 py-2 rounded-lg border text-start text-xs sm:text-sm flex items-center justify-between gap-2 transition-colors ${btnClass}`}
+                    >
+                      <span>{opt}</span>
+                      {answered && isRight && (
+                        <CheckCircle2
+                          className="w-4 h-4 text-emerald-200 shrink-0"
+                          aria-hidden="true"
+                        />
+                      )}
+                      {answered && isSelected && !isRight && (
+                        <XCircle
+                          className="w-4 h-4 text-rose-200 shrink-0"
+                          aria-hidden="true"
+                        />
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {selectedExerciseOpt !== null && (
+                <div
+                  className={`rounded-lg px-3 py-2 text-xs sm:text-sm leading-relaxed ${
+                    isExerciseCorrect
+                      ? "bg-emerald-900/70 border border-emerald-400/50 text-emerald-100"
+                      : "bg-amber-950/80 border border-amber-400/40 text-amber-100"
+                  }`}
+                >
+                  <p className="font-bold">
+                    {isExerciseCorrect
+                      ? copy.boardCorrectMsg
+                      : copy.boardTryAgainMsg}
+                  </p>
+                  {exercise.explanation && (
+                    <p className="mt-0.5 opacity-95">{exercise.explanation}</p>
+                  )}
+                </div>
+              )}
+            </div>
           )}
         </div>
 

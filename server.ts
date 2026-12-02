@@ -244,6 +244,33 @@ function buildLanguageInstruction(
   return "Respond in clear, simple English suitable for learners. If the student asks in another language, match their language naturally.";
 }
 
+function buildBilingualTeacherRule(
+  language: string | undefined,
+  languageName: string | undefined,
+  nativeLanguageName: string | undefined
+): string {
+  if (!language || language === "en") {
+    return "PURE ENGLISH MODE: Teach and write EVERY heading, paragraph, summary, example, Q&A, vocabulary item, blackboard step, and quiz purely in clear, academic English. Do NOT mix Urdu/Hindi translations.";
+  }
+  const targetDesc =
+    language === "ur"
+      ? "Urdu script (اردو)"
+      : language === "roman"
+        ? "Roman Urdu (everyday Urdu in English letters + standard English terms)"
+        : `${languageName || language} (${nativeLanguageName || languageName || language})`;
+
+  return `TEACHER-STYLE BILINGUAL CLASSROOM MODE (${targetDesc}): Teach like a real Pakistani/South Asian classroom teacher ('Sir pehle English parhate hain, phir apni zuban mein samjhate hain'). For textbook sections, translation passages, short Q&A, and blackboard steps, provide the original English sentence/paragraph first (englishText / english / questionEnglish / englishLine) AND immediately provide a clear explanation & translation in ${targetDesc}. Write all quizzes and exercises in ${targetDesc}.`;
+}
+
+interface ServerBoardReference {
+  boardLabel?: string;
+  classLabel?: string;
+  subjectLabel?: string;
+  matchedChapterHint?: string;
+  syllabusOutline?: string[];
+  authoritativeContext?: string;
+}
+
 const CONTROL_CHARS_RE = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g;
 const SCRIPT_BLOCK_RE = /<script\b[\s\S]*?>[\s\S]*?<\/script>/gi;
 const EVENT_HANDLER_RE = /\bon[a-z]+\s*=/gi;
@@ -638,7 +665,7 @@ async function startServer() {
   });
 
   function isBoardCurriculumQuery(topic: string): boolean {
-    return /\b(board|punjab|pctb|federal|fbise|sindh|stbb|biek|kpk|kptbb|balochistan|btbb|ajk|cbse|ncert|icse|matric|fsc|ics|icom|class\s*\d+|grade\s*\d+|(one|two|three|four|five|six|seven|eight|nine|ten|fifth|sixth|seventh|eighth|ninth|tenth)\s*(class|grade)|1st|2nd|3rd|4th|5th|6th|7th|8th|9th|10th|11th|12th|o[\s-]*level|a[\s-]*level|igcse|gcse|cambridge|syllabus|curriculum|textbook|book|css|pms|mdcat|ecat|neet|jee)\b/i.test(
+    return /\b(board|punjab|pctb|federal|fbise|sindh|stbb|biek|kpk|kptbb|balochistan|btbb|ajk|cbse|ncert|icse|matric|fsc|ics|icom|1st\s*year|2nd\s*year|first\s*year|second\s*year|button\s*button|dying\s*sun|saviour\s*of\s*mankind|class\s*\d+|grade\s*\d+|(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\s*(class|grade)|1st|2nd|3rd|4th|5th|6th|7th|8th|9th|10th|11th|12th|o[\s-]*level|a[\s-]*level|igcse|gcse|cambridge|syllabus|curriculum|textbook|book|css|pms|mdcat|ecat|neet|jee)\b/i.test(
       topic
     );
   }
@@ -651,12 +678,14 @@ async function startServer() {
         language,
         languageName,
         nativeLanguageName,
+        boardReference,
       } = req.body as {
         topic?: string;
         educationLevel?: string;
         language?: string;
         languageName?: string;
         nativeLanguageName?: string;
+        boardReference?: ServerBoardReference;
       };
 
       const cleanTopic = sanitizeServerText(topic, 150);
@@ -696,11 +725,30 @@ async function startServer() {
         cleanLangName,
         cleanNativeLangName
       );
+      const bilingualRule = buildBilingualTeacherRule(
+        cleanLang,
+        cleanLangName,
+        cleanNativeLangName
+      );
 
-      const isBoardQuery = isBoardCurriculumQuery(cleanTopic);
+      const isBoardQuery =
+        isBoardCurriculumQuery(cleanTopic) || Boolean(boardReference);
       let groundedBoardOutline = "";
 
-      if (isBoardQuery) {
+      if (boardReference?.syllabusOutline?.length) {
+        groundedBoardOutline = [
+          `Board & Class: ${sanitizeServerText(boardReference.boardLabel, 120)} — ${sanitizeServerText(boardReference.classLabel, 80)} (${sanitizeServerText(boardReference.subjectLabel, 80)})`,
+          boardReference.matchedChapterHint
+            ? `EXACT REQUESTED CHAPTER: ${sanitizeServerText(boardReference.matchedChapterHint, 500)}`
+            : "",
+          `Official Chapters: ${boardReference.syllabusOutline.slice(0, 16).map((s) => sanitizeServerText(s, 100)).join(" | ")}`,
+          boardReference.authoritativeContext
+            ? `Curriculum Facts: ${sanitizeServerText(boardReference.authoritativeContext, 700)}`
+            : "",
+        ]
+          .filter(Boolean)
+          .join("\n");
+      } else if (isBoardQuery) {
         try {
           const searchPromise = ai.models.generateContent({
             model: "gemini-2.5-flash",
@@ -722,26 +770,25 @@ async function startServer() {
       }
 
       const systemInstruction = [
-        "You are an expert curriculum designer for a lightweight global mobile education app.",
+        "You are an expert curriculum designer for Pakistani & global mobile education.",
         languageRule,
+        bilingualRule,
         `Target Education Level: ${levelGuidance}.`,
         isBoardQuery
           ? [
-              "BOARD & TEXTBOOK SYLLABUS MODE:",
-              "- Automatically provide the latest official chapter-by-chapter textbook outline in syllabusOutline (list all official chapters 1..N for the requested board/country curriculum such as Punjab/PCTB, Federal/FBISE, Sindh/STBB, KPK, Balochistan, CBSE/NCERT, or Cambridge O/A-Level).",
-              "- Build 2 progressive Chapter Modules with 2 Lessons per module (4 detailed chapter lessons covering the core chapters) so it loads fast on 2GB RAM phones.",
-              "- Include concise, easy-to-read textbook notes, a board-style solved numerical/worked example, 3 concise blackboardSlides per lesson, and 3 board-pattern MCQ questions per lesson.",
+              "BOARD & TEXTBOOK SYLLABUS ACCURACY RULES:",
+              "- Strictly identify the REAL official textbook chapters, authors, and SLOs from Punjab Textbook Board (PCTB), Federal Board (FBISE), Sindh Board (STBB), KPK Board (KPTBB), or SNC Pakistan. NEVER invent wrong chapter names (e.g., Class 11 / 1st Year English Chapter 1 is ALWAYS 'Button, Button' by Richard Matheson; Class 12 English Ch 1 is 'The Dying Sun'; Class 9 English Unit 1 is 'The Saviour of Mankind'; Class 7 Urdu Lesson 1 is 'Hamd').",
+              "- Build 2 progressive Chapter Modules with 2 Lessons per module (4 lessons total; Lesson 1 MUST be the exact requested chapter if a specific chapter was requested).",
+              "- Include board-exam-focused lessons: Complete Summary, Paragraph Translation/Analysis, Important Short Questions & Answers, Synonyms/MCQs, and Moral/Theme.",
             ].join("\n")
           : "Design a structured mini-course with 2 progressive Modules and 2 Lessons per module (4 lessons total) and list the chapter/unit sequence in syllabusOutline.",
-        "Keep every lesson note practical, clear, and concise so it saves cleanly on low-end 2GB RAM phones and works well offline.",
-        "For each lesson, also create 3 blackboardSlides (stepNumber, title, visualType: 'formula'|'diagram'|'code'|'steps', boardLines, diagramNodes, narration) for step-by-step animated teaching.",
-        "For youtubeSearchQuery, write a short search query string (4-7 words) that finds a high-quality lecture for that exact lesson/board chapter on YouTube.",
-        "For every lesson, generate 3 accurate multiple-choice quiz questions with 4 options each and a 1-sentence explanation.",
+        "For each lesson create 3-4 blackboardSlides (stepNumber, title, visualType: 'formula'|'diagram'|'code'|'steps'|'exercise', optional englishLine, boardLines, diagramNodes, narration, and optional practicePrompt on final slide) and 3 accurate 4-option MCQ quiz questions.",
+        "Provide BOTH youtubeSearchQuery (English lecture query) AND youtubeSearchQueryLocal (selected language lecture query, e.g. Urdu/Hindi lecture).",
       ].join("\n");
 
       const prompt = groundedBoardOutline
-        ? `Create a complete official chapter-by-chapter syllabus, easy-to-read textbook notes, blackboardSlides, YouTube search queries, and board-pattern MCQ quizzes for: "${cleanTopic}".\n\nLatest Board Syllabus Reference:\n${groundedBoardOutline}`
-        : `Create a complete structured syllabus, lesson notes, blackboardSlides, YouTube search queries, and MCQ quizzes for the topic: "${cleanTopic}".`;
+        ? `Create the official chapter-by-chapter syllabus, textbook notes, blackboardSlides with interactive exercise, dual YouTube search queries, and board-pattern MCQ quizzes for: "${cleanTopic}".\n\nVerified Board Syllabus Reference:\n${groundedBoardOutline}`
+        : `Create a complete structured syllabus, lesson notes, blackboardSlides with interactive exercise, dual YouTube search queries, and MCQ quizzes for the topic: "${cleanTopic}".`;
 
       const response = await generateWithBackoff((modelName) =>
         ai.models.generateContent({
@@ -782,6 +829,8 @@ async function startServer() {
                             summary: { type: Type.STRING },
                             durationMin: { type: Type.INTEGER },
                             youtubeSearchQuery: { type: Type.STRING },
+                            youtubeSearchQueryLocal: { type: Type.STRING },
+                            englishOverview: { type: Type.STRING },
                             overview: { type: Type.STRING },
                             keyPoints: {
                               type: Type.ARRAY,
@@ -797,6 +846,7 @@ async function startServer() {
                                   stepNumber: { type: Type.INTEGER },
                                   title: { type: Type.STRING },
                                   visualType: { type: Type.STRING },
+                                  englishLine: { type: Type.STRING },
                                   boardLines: {
                                     type: Type.ARRAY,
                                     items: { type: Type.STRING },
@@ -806,6 +856,18 @@ async function startServer() {
                                     items: { type: Type.STRING },
                                   },
                                   narration: { type: Type.STRING },
+                                  practicePrompt: {
+                                    type: Type.OBJECT,
+                                    properties: {
+                                      question: { type: Type.STRING },
+                                      options: {
+                                        type: Type.ARRAY,
+                                        items: { type: Type.STRING },
+                                      },
+                                      correctIndex: { type: Type.INTEGER },
+                                      explanation: { type: Type.STRING },
+                                    },
+                                  },
                                 },
                                 required: [
                                   "stepNumber",
@@ -1416,6 +1478,7 @@ async function startServer() {
         language,
         languageName,
         nativeLanguageName,
+        boardReference,
       } = req.body as {
         courseTitle?: string;
         lessonTitle?: string;
@@ -1426,6 +1489,7 @@ async function startServer() {
         language?: string;
         languageName?: string;
         nativeLanguageName?: string;
+        boardReference?: ServerBoardReference;
       };
 
       const cleanLesson = sanitizeServerText(lessonTitle, 160);
@@ -1444,19 +1508,40 @@ async function startServer() {
         return;
       }
 
+      const cleanLang = sanitizeServerText(language, 16);
+      const cleanLangName = sanitizeServerText(languageName, 60);
+      const cleanNativeLangName = sanitizeServerText(nativeLanguageName, 60);
+      const isBilingual = cleanLang !== "en";
+
       const languageRule = buildLanguageInstruction(
-        sanitizeServerText(language, 16),
-        sanitizeServerText(languageName, 60),
-        sanitizeServerText(nativeLanguageName, 60)
+        cleanLang,
+        cleanLangName,
+        cleanNativeLangName
+      );
+      const bilingualRule = buildBilingualTeacherRule(
+        cleanLang,
+        cleanLangName,
+        cleanNativeLangName
       );
 
+      const boardHint = boardReference
+        ? `OFFICIAL BOARD MATCH: ${sanitizeServerText(boardReference.boardLabel, 120)} (${sanitizeServerText(boardReference.classLabel, 80)} - ${sanitizeServerText(boardReference.subjectLabel, 80)}). ${sanitizeServerText(boardReference.matchedChapterHint || boardReference.authoritativeContext, 600)}`
+        : "";
+
       const systemInstruction = [
-        "You are an award-winning textbook author writing a complete, crystal-clear written chapter for students on mobile phones.",
+        "You are an award-winning Pakistani & international textbook author writing a complete, board-exam-accurate textbook chapter.",
         languageRule,
+        bilingualRule,
         `Education Level: ${sanitizeServerText(educationLevel, 30) || "school"}.`,
-        "Write an engaging, comprehensive textbook-style chapter (around 800 to 1200 words total across all sections) formatted like a real printed book.",
-        "Return ONLY valid JSON with chapterTitle, learningObjectives, sections (heading, body, bullets), realLifeExamplesTitle, realLifeExamplesBody, keyFormulasAndDefinitions ({term, detail}), revisionSummary, and 3 practiceQuestions ({question, answerHint}).",
-      ].join("\n");
+        boardHint,
+        "Write an engaging, comprehensive textbook chapter (around 850 to 1200 words total) formatted like a real board textbook.",
+        isBilingual
+          ? "In EACH section put original English text in englishText and detailed explanation/translation in body. Also provide 2-3 translationPassages ({english, translation})."
+          : "Write all sections purely in English (do not populate englishText or translationPassages).",
+        "Include authorOrSource, 4 board-pattern shortQuestions, 5 synonymsAndVocab, keyFormulasAndDefinitions, moralOrTheme, revisionSummary, and 3 practiceQuestions.",
+      ]
+        .filter(Boolean)
+        .join("\n");
 
       const cleanPoints = Array.isArray(keyPoints)
         ? keyPoints
@@ -1466,7 +1551,7 @@ async function startServer() {
             .join("; ")
         : "";
 
-      const prompt = `Course: "${cleanCourse}"\nChapter/Lesson: "${cleanLesson}"\nSummary: ${sanitizeServerText(summary, 280)}\nOverview: ${sanitizeServerText(overview, 600)}\nKey Points: ${cleanPoints}\n\nWrite the full 800-1200 word textbook chapter in JSON.`;
+      const prompt = `Course: "${cleanCourse}"\nChapter/Lesson: "${cleanLesson}"\nSummary: ${sanitizeServerText(summary, 280)}\nOverview: ${sanitizeServerText(overview, 600)}\nKey Points: ${cleanPoints}\n\nWrite the full board-exam textbook chapter in JSON.`;
 
       const response = await generateWithBackoff((modelName) =>
         ai.models.generateContent({
@@ -1479,6 +1564,7 @@ async function startServer() {
               type: Type.OBJECT,
               properties: {
                 chapterTitle: { type: Type.STRING },
+                authorOrSource: { type: Type.STRING },
                 learningObjectives: {
                   type: Type.ARRAY,
                   items: { type: Type.STRING },
@@ -1489,6 +1575,7 @@ async function startServer() {
                     type: Type.OBJECT,
                     properties: {
                       heading: { type: Type.STRING },
+                      englishText: { type: Type.STRING },
                       body: { type: Type.STRING },
                       bullets: {
                         type: Type.ARRAY,
@@ -1498,8 +1585,44 @@ async function startServer() {
                     required: ["heading", "body"],
                   },
                 },
+                translationPassages: {
+                  type: Type.ARRAY,
+                  items: {
+                    type: Type.OBJECT,
+                    properties: {
+                      english: { type: Type.STRING },
+                      translation: { type: Type.STRING },
+                    },
+                    required: ["english", "translation"],
+                  },
+                },
                 realLifeExamplesTitle: { type: Type.STRING },
                 realLifeExamplesBody: { type: Type.STRING },
+                shortQuestions: {
+                  type: Type.ARRAY,
+                  items: {
+                    type: Type.OBJECT,
+                    properties: {
+                      questionEnglish: { type: Type.STRING },
+                      question: { type: Type.STRING },
+                      answerEnglish: { type: Type.STRING },
+                      answer: { type: Type.STRING },
+                    },
+                    required: ["question", "answer"],
+                  },
+                },
+                synonymsAndVocab: {
+                  type: Type.ARRAY,
+                  items: {
+                    type: Type.OBJECT,
+                    properties: {
+                      word: { type: Type.STRING },
+                      englishMeaning: { type: Type.STRING },
+                      targetTranslation: { type: Type.STRING },
+                    },
+                    required: ["word", "englishMeaning"],
+                  },
+                },
                 keyFormulasAndDefinitions: {
                   type: Type.ARRAY,
                   items: {
@@ -1511,6 +1634,7 @@ async function startServer() {
                     required: ["term", "detail"],
                   },
                 },
+                moralOrTheme: { type: Type.STRING },
                 revisionSummary: { type: Type.STRING },
                 practiceQuestions: {
                   type: Type.ARRAY,
@@ -1556,6 +1680,141 @@ async function startServer() {
       const message = formatFriendlyAiError(
         err,
         "Failed to generate textbook chapter."
+      );
+      res.status(status).json({ error: message });
+    }
+  });
+
+  app.post("/api/translate-lesson", aiRateLimiter, async (req, res) => {
+    try {
+      const {
+        courseTitle,
+        subjectTag,
+        lessonTitle,
+        lessonSummary,
+        notesOverview,
+        keyPoints,
+        exampleTitle,
+        exampleBody,
+        quiz,
+        targetLanguage,
+        targetLanguageName,
+        targetNativeName,
+      } = req.body as {
+        courseTitle?: string;
+        subjectTag?: string;
+        lessonTitle?: string;
+        lessonSummary?: string;
+        notesOverview?: string;
+        keyPoints?: string[];
+        exampleTitle?: string;
+        exampleBody?: string;
+        quiz?: Array<{
+          id?: string;
+          question?: string;
+          options?: string[];
+          correctIndex?: number;
+          explanation?: string;
+        }>;
+        targetLanguage?: string;
+        targetLanguageName?: string;
+        targetNativeName?: string;
+      };
+
+      const cleanLessonTitle = sanitizeServerText(lessonTitle, 160);
+      if (!cleanLessonTitle) {
+        res.status(400).json({ error: "Lesson title is required." });
+        return;
+      }
+
+      const ai = getAiClient();
+      if (!ai) {
+        res.status(503).json({
+          error:
+            "Lesson translation requires GEMINI_API_KEY in Settings > Secrets.",
+        });
+        return;
+      }
+
+      const cleanLang = sanitizeServerText(targetLanguage, 16) || "en";
+      const cleanLangName =
+        sanitizeServerText(targetLanguageName, 60) || "English";
+      const cleanNativeName =
+        sanitizeServerText(targetNativeName, 60) || cleanLangName;
+
+      const languageRule = buildLanguageInstruction(
+        cleanLang,
+        cleanLangName,
+        cleanNativeName
+      );
+      const bilingualRule = buildBilingualTeacherRule(
+        cleanLang,
+        cleanLangName,
+        cleanNativeName
+      );
+
+      const systemInstruction = [
+        "You are translating and adapting a complete educational lesson into the student's newly selected language.",
+        languageRule,
+        bilingualRule,
+        "Translate courseTitle, subjectTag, lessonTitle, lessonSummary, notes, blackboardSlides (with 1 interactive exercise slide using practicePrompt), quiz MCQs, AND textbookChapter (with sections, translationPassages if bilingual, shortQuestions, synonymsAndVocab, moralOrTheme, and practiceQuestions). Return ONLY valid JSON.",
+      ].join("\n");
+
+      const sourcePayload = {
+        courseTitle: sanitizeServerText(courseTitle, 140),
+        subjectTag: sanitizeServerText(subjectTag, 80),
+        lessonTitle: cleanLessonTitle,
+        lessonSummary: sanitizeServerText(lessonSummary, 300),
+        notesOverview: sanitizeServerText(notesOverview, 700),
+        keyPoints: Array.isArray(keyPoints)
+          ? keyPoints.slice(0, 5).map((p) => sanitizeServerText(p, 180))
+          : [],
+        exampleTitle: sanitizeServerText(exampleTitle, 120),
+        exampleBody: sanitizeServerText(exampleBody, 500),
+        quiz: Array.isArray(quiz)
+          ? quiz.slice(0, 4).map((q) => ({
+              id: sanitizeServerText(q?.id, 60),
+              question: sanitizeServerText(q?.question, 220),
+              options: Array.isArray(q?.options)
+                ? q.options.slice(0, 4).map((o) => sanitizeServerText(o, 120))
+                : [],
+              correctIndex:
+                typeof q?.correctIndex === "number" ? q.correctIndex : 0,
+              explanation: sanitizeServerText(q?.explanation, 220),
+            }))
+          : [],
+      };
+
+      const response = await generateWithBackoff((modelName) =>
+        ai.models.generateContent({
+          model: modelName,
+          contents: `Adapt this lesson completely into ${cleanLangName} (${cleanNativeName}) and return valid JSON with keys: courseTitle, subjectTag, lessonTitle, lessonSummary, notes, blackboardSlides, quiz, textbookChapter.\n\nSource:\n${JSON.stringify(
+            sourcePayload
+          )}`,
+          config: {
+            systemInstruction,
+            responseMimeType: "application/json",
+          },
+        })
+      );
+
+      const parsed = extractAndParseAiJson<{ lessonTitle?: string; notes?: unknown }>(
+        response.text
+      );
+      if (!parsed || !parsed.lessonTitle || !parsed.notes) {
+        res.status(502).json({
+          error: "Could not translate lesson right now.",
+        });
+        return;
+      }
+
+      res.json({ bundle: parsed });
+    } catch (err: unknown) {
+      console.error("Translate lesson error:", err);
+      const status = isTransientAiError(err) ? 503 : 500;
+      const message = formatFriendlyAiError(
+        err,
+        "Failed to translate lesson."
       );
       res.status(status).json({ error: message });
     }

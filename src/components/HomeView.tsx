@@ -565,21 +565,61 @@ export function HomeView({
                 })}
               </div>
 
-              <div className="flex flex-wrap items-center gap-1.5 pt-1 text-xs">
-                <span className="font-semibold text-[#0f2942]">
-                  {copy.boardQuickChipsLabel}
-                </span>
-                {BOARD_SYLLABUS_EXAMPLES.map((boardTopic) => (
-                  <button
-                    key={boardTopic}
-                    type="button"
-                    disabled={isGeneratingCourse}
-                    onClick={() => void handleQuickTopic(boardTopic)}
-                    className="min-h-[34px] px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-emerald-100 border border-slate-200 hover:border-emerald-300 text-[#0f2942] font-semibold transition-colors whitespace-nowrap shrink-0"
-                  >
-                    {boardTopic}
-                  </button>
-                ))}
+              <div className="space-y-2 pt-1">
+                <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                  <span className="font-bold text-[#0f2942]">
+                    {copy.pakBoardQuickHeading}:
+                  </span>
+                  {[
+                    {
+                      label: "1st Year (11th) English Ch 1: Button, Button",
+                      topic: "11th class English chapter 1 Button Button",
+                    },
+                    {
+                      label: "Class 9 Physics (Punjab)",
+                      topic: "Punjab Board Class 9 Physics",
+                    },
+                    {
+                      label: "Class 10 English (Punjab)",
+                      topic: "Class 10 English Punjab Board",
+                    },
+                    {
+                      label: "2nd Year (12th) English",
+                      topic: "2nd Year English Punjab Board",
+                    },
+                    {
+                      label: "Class 7 Urdu Book",
+                      topic: "7th Class Urdu Book",
+                    },
+                  ].map((item) => (
+                    <button
+                      key={item.topic}
+                      type="button"
+                      disabled={isGeneratingCourse}
+                      onClick={() => void handleQuickTopic(item.topic)}
+                      className="min-h-[34px] px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-900 font-semibold transition-colors whitespace-nowrap shrink-0"
+                    >
+                      {item.label}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                  <span className="font-semibold text-slate-600">
+                    {copy.boardQuickChipsLabel}
+                  </span>
+                  {BOARD_SYLLABUS_EXAMPLES.map((boardTopic) => (
+                    <button
+                      key={boardTopic}
+                      type="button"
+                      disabled={isGeneratingCourse}
+                      onClick={() => void handleQuickTopic(boardTopic)}
+                      className="min-h-[34px] px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-emerald-100 border border-slate-200 hover:border-emerald-300 text-[#0f2942] font-semibold transition-colors whitespace-nowrap shrink-0"
+                    >
+                      {boardTopic}
+                    </button>
+                  ))}
+                </div>
               </div>
 
               <div className="flex flex-wrap items-center gap-2 pt-0.5 text-xs">

@@ -4,6 +4,7 @@ import {
   Lesson,
   TextbookChapter,
 } from "../types/education";
+import { findPakistaniBoardReference } from "../data/pakistaniBoardsSyllabus";
 import { getLessonNotes, getText } from "./localize";
 
 export function buildFallbackTextbookChapter(
@@ -12,9 +13,16 @@ export function buildFallbackTextbookChapter(
   language: Language
 ): TextbookChapter {
   const lessonTitle = getText(lesson.title, language);
+  const lessonTitleEn = lesson.title.en || lessonTitle;
   const courseTitle = getText(course.title, language);
   const summary = getText(lesson.summary, language);
   const notes = getLessonNotes(lesson.notes, language);
+  const notesEn = lesson.notes.en;
+  const isBilingual = language !== "en";
+
+  const boardRef = findPakistaniBoardReference(
+    `${course.title.en} ${lessonTitleEn}`
+  );
 
   const learningObjectives = [
     summary || lessonTitle,
@@ -32,10 +40,11 @@ export function buildFallbackTextbookChapter(
     {
       heading:
         language === "ur"
-          ? "بنیادی تصور اور تفصیلی وضاحت"
+          ? "مکمل خلاصہ اور بنیادی وضاحت"
           : language === "roman"
-            ? "Buniyadi Tasawwur aur Tafseeli Wazahat"
-            : "Core Concept & Detailed Explanation",
+            ? "Mukammal Khulasa aur Buniyadi Wazahat"
+            : "Complete Summary & Core Explanation",
+      englishText: isBilingual ? notesEn.overview : undefined,
       body: introParagraph,
       bullets: notes.keyPoints.slice(0, 4),
     },
@@ -45,16 +54,34 @@ export function buildFallbackTextbookChapter(
     conceptSections.push({
       heading:
         language === "ur"
-          ? "اہم نکات کا تجزیہ"
+          ? "اہم نکات کا مرحلہ وار تجزیہ"
           : language === "roman"
-            ? "Ahem Nukaat ki Tafseel"
+            ? "Ahem Nukaat ki Step-by-Step Wazahat"
             : "Step-by-Step Breakdown of Key Principles",
-      body: notes.keyPoints
-        .map((pt, idx) => `${idx + 1}. ${pt}`)
-        .join("\n"),
+      englishText: isBilingual
+        ? notesEn.keyPoints.slice(0, 3).join(" • ")
+        : undefined,
+      body: notes.keyPoints.map((pt, idx) => `${idx + 1}. ${pt}`).join("\n"),
       bullets: notes.keyPoints,
     });
   }
+
+  const translationPassages = isBilingual
+    ? [
+        {
+          english: notesEn.overview,
+          translation: notes.overview,
+        },
+        ...(notesEn.exampleBody
+          ? [
+              {
+                english: `${notesEn.exampleTitle}: ${notesEn.exampleBody}`,
+                translation: `${notes.exampleTitle}: ${notes.exampleBody}`,
+              },
+            ]
+          : []),
+      ]
+    : undefined;
 
   const keyFormulasAndDefinitions = notes.keyPoints.slice(0, 4).map((pt, i) => {
     const colonIdx = pt.indexOf(":");
@@ -72,6 +99,26 @@ export function buildFallbackTextbookChapter(
             ? `Ahem Nuktah ${i + 1}`
             : `Key Principle ${i + 1}`,
       detail: pt,
+    };
+  });
+
+  const shortQuestions = (lesson.quiz ?? []).slice(0, 3).map((q) => {
+    const qText = getText(q.question, language);
+    const aText = getText(q.explanation, language);
+    return {
+      questionEnglish: isBilingual ? q.question.en : undefined,
+      question: qText,
+      answerEnglish: isBilingual ? q.explanation.en : undefined,
+      answer: aText,
+    };
+  });
+
+  const synonymsAndVocab = notesEn.keyPoints.slice(0, 3).map((pt, idx) => {
+    const term = pt.split(/[:.—-]/)[0]?.trim().slice(0, 36) || `Term ${idx + 1}`;
+    return {
+      word: term,
+      englishMeaning: pt.slice(0, 90),
+      targetTranslation: notes.keyPoints[idx] ?? pt,
     };
   });
 
@@ -94,6 +141,13 @@ export function buildFallbackTextbookChapter(
     });
   }
 
+  const moralOrTheme =
+    language === "ur"
+      ? `اس باب (${lessonTitle}) کا مرکزی خیال علم، دیانت داری اور بنیادی تصورات کو عملی زندگی میں درست انداز سے اپنانا ہے۔`
+      : language === "roman"
+        ? `Is chapter (${lessonTitle}) ka markazi khayal aur akhlaqi sabaq yeh hai ke buniyadi usoolon ko samajh kar rozmarra zindagi mein behtareen tareeqay se istemal kiya jaye.`
+        : `Core Theme: "${lessonTitle}" highlights applying foundational principles thoughtfully, ethically, and effectively in exams and real life.`;
+
   const revisionSummary =
     language === "ur"
       ? `اس سبق (${courseTitle}) میں ہم نے "${lessonTitle}" کے بنیادی تصورات، اہم نکات اور عملی مثال کا جائزہ لیا۔ امتحان اور عملی استعمال کے لیے اوپر دیے گئے اہم اصول اور مثالیں دہرائیں۔`
@@ -103,11 +157,19 @@ export function buildFallbackTextbookChapter(
 
   return {
     chapterTitle: lessonTitle,
+    authorOrSource: boardRef
+      ? `${boardRef.boardLabel} · ${boardRef.classLabel} (${boardRef.subjectLabel})`
+      : courseTitle,
+    teachingMode: isBilingual ? "bilingual" : "english",
     learningObjectives: learningObjectives.slice(0, 4),
     sections: conceptSections,
+    translationPassages,
     realLifeExamplesTitle: notes.exampleTitle || lessonTitle,
     realLifeExamplesBody: notes.exampleBody || notes.overview,
+    shortQuestions: shortQuestions.length > 0 ? shortQuestions : undefined,
+    synonymsAndVocab: isBilingual ? synonymsAndVocab : undefined,
     keyFormulasAndDefinitions,
+    moralOrTheme,
     revisionSummary,
     practiceQuestions,
     isAiGenerated: false,

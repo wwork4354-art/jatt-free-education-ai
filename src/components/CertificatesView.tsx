@@ -54,7 +54,7 @@ function OfficialSealSvg({ scoreLabel }: { scoreLabel: string }) {
         viewBox="0 0 120 120"
         className="w-24 h-24 shrink-0"
         role="img"
-        aria-label="Official Seal Jatt Free Education AI"
+        aria-label="Official Seal Free Educational Complex AI"
       >
         <circle
           cx="60"
