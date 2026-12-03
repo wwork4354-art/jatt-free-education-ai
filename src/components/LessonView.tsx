@@ -69,7 +69,11 @@ import {
   getSafeYouTubeThumbUrl,
   sanitizeDisplayName,
 } from "../utils/security";
-import { resolveStepVisualAsset } from "../utils/topicImages";
+import {
+  fetchStepSpecificImages,
+  resolveStepVisualAsset,
+  StepVisualResult,
+} from "../utils/topicImages";
 import { SafeTopicImage } from "./SafeTopicImage";
 import { LessonVisualDiagrams } from "./LessonVisualDiagrams";
 import { LessonTextbookSection } from "./LessonTextbookSection";
@@ -223,6 +227,9 @@ export function LessonView({
   const [generatedCert, setGeneratedCert] = useState<CertificateRecord | null>(
     null
   );
+  const [stepImagesById, setStepImagesById] = useState<
+    Record<string, StepVisualResult | null>
+  >({});
 
   const hasPrebuiltTargetNotes = Boolean(
     (language === "en" && lesson.notes?.en) ||
@@ -512,6 +519,74 @@ export function LessonView({
     needsDynamicTranslation,
     offlineReaderMode,
   ]);
+
+  const stepImageItems = useMemo(() => {
+    const items: Array<{ id: string; text: string }> = [
+      {
+        id: "overview",
+        text: `${lessonTitle}. ${notes.overview.slice(0, 130)}`,
+      },
+    ];
+    notes.keyPoints.slice(0, 6).forEach((pt, idx) => {
+      items.push({
+        id: `step-${idx}`,
+        text: pt.slice(0, 150),
+      });
+    });
+    if (notes.exampleTitle || notes.exampleBody) {
+      items.push({
+        id: "practical",
+        text: `${notes.exampleTitle}. ${notes.exampleBody.slice(0, 120)}`,
+      });
+    }
+    textbookChapter.sections.slice(0, 3).forEach((sec, idx) => {
+      items.push({
+        id: `section-${idx}`,
+        text: `${sec.heading}. ${sec.body.slice(0, 110)}`,
+      });
+    });
+    return items.slice(0, 12);
+  }, [
+    lessonTitle,
+    notes.overview,
+    notes.keyPoints,
+    notes.exampleTitle,
+    notes.exampleBody,
+    textbookChapter.sections,
+  ]);
+
+  const stepImagesSignature = useMemo(
+    () =>
+      `${lesson.id}::${language}::${subjectTag}::${stepImageItems
+        .map((i) => `${i.id}=${i.text.slice(0, 48)}`)
+        .join("|")}`,
+    [lesson.id, language, subjectTag, stepImageItems]
+  );
+
+  useEffect(() => {
+    let cancelled = false;
+    setStepImagesById({});
+
+    if (offlineReaderMode) {
+      return;
+    }
+
+    void fetchStepSpecificImages(
+      lessonTitle,
+      subjectTag,
+      stepImageItems,
+      offlineReaderMode
+    ).then((result) => {
+      if (!cancelled) {
+        setStepImagesById(result);
+      }
+    });
+
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stepImagesSignature, offlineReaderMode]);
 
   const totalQuestions = displayQuiz.length;
   const answeredCount = Object.keys(answers).length;
@@ -1241,6 +1316,7 @@ export function LessonView({
         fallbackSpeechCode={effectiveFallbackSpeechCode}
         offlineReaderMode={offlineReaderMode}
         sectionId="studio-visuals"
+        stepImagesById={stepImagesById}
       />
 
       {/* (c) Step-by-Step Easy Lesson Notes with Full Play/Pause/Resume/Stop Read Aloud */}
@@ -1323,9 +1399,12 @@ export function LessonView({
             return (
               <div className="aspect-[4/3] w-full rounded-xl overflow-hidden border border-slate-200 bg-slate-100 shadow-xs">
                 <SafeTopicImage
-                  src={overviewVisual.src}
+                  src={stepImagesById.overview?.url || overviewVisual.src}
                   fallbackSrc={overviewVisual.fallbackSrc}
-                  alt={`${lessonTitle} — ${copy.offlineNotesHeading}`}
+                  alt={
+                    stepImagesById.overview?.caption ||
+                    `${lessonTitle} — ${copy.offlineNotesHeading}`
+                  }
                   fallbackLabel={lessonTitle}
                   className="w-full h-full object-cover"
                 />
@@ -1363,6 +1442,7 @@ export function LessonView({
                 course.categoryId,
                 idx
               );
+              const liveStep = stepImagesById[`step-${idx}`];
               return (
                 <li
                   key={idx}
@@ -1376,9 +1456,12 @@ export function LessonView({
                   </div>
                   <div className="w-full sm:w-36 aspect-[4/3] rounded-lg overflow-hidden border border-slate-200 bg-white shrink-0">
                     <SafeTopicImage
-                      src={stepVisual.src}
+                      src={liveStep?.url || stepVisual.src}
                       fallbackSrc={stepVisual.fallbackSrc}
-                      alt={`${copy.stepLabel} ${idx + 1} — ${lessonTitle}`}
+                      alt={
+                        liveStep?.caption ||
+                        `${copy.stepLabel} ${idx + 1} — ${lessonTitle}`
+                      }
                       fallbackLabel={`${copy.stepLabel} ${idx + 1}`}
                       className="w-full h-full object-cover"
                     />
@@ -1445,9 +1528,12 @@ export function LessonView({
             return (
               <div className="aspect-[4/3] w-full rounded-xl overflow-hidden border border-emerald-200 bg-slate-100">
                 <SafeTopicImage
-                  src={practicalVisual.src}
+                  src={stepImagesById.practical?.url || practicalVisual.src}
                   fallbackSrc={practicalVisual.fallbackSrc}
-                  alt={`${notes.exampleTitle} — ${lessonTitle}`}
+                  alt={
+                    stepImagesById.practical?.caption ||
+                    `${notes.exampleTitle} — ${lessonTitle}`
+                  }
                   fallbackLabel={notes.exampleTitle}
                   className="w-full h-full object-cover"
                 />
@@ -1512,6 +1598,7 @@ export function LessonView({
         chapter={textbookChapter}
         subjectTag={subjectTag}
         categoryId={course.categoryId}
+        stepImagesById={stepImagesById}
         isGenerating={isGeneratingTextbook || isTranslatingLesson}
         isSavedOffline={isSavedOffline}
         onToggleSaveOffline={() =>

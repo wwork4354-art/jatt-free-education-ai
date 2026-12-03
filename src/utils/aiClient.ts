@@ -42,13 +42,14 @@ export interface GeneratedCoursePayload {
   }>;
 }
 
-const GROQ_ENDPOINT = "https://api.groq.com/openai/v1/chat/completions";
-const GROQ_MODELS = ["openai/gpt-oss-120b", "llama-3.1-8b-instant"] as const;
 const OPENROUTER_ENDPOINT = "https://openrouter.ai/api/v1/chat/completions";
 const OPENROUTER_MODELS = [
+  "google/gemini-2.0-flash-exp:free",
   "meta-llama/llama-3.3-70b-instruct:free",
   "openrouter/free",
 ] as const;
+const GROQ_ENDPOINT = "https://api.groq.com/openai/v1/chat/completions";
+const GROQ_MODELS = ["openai/gpt-oss-120b", "llama-3.1-8b-instant"] as const;
 const GEMINI_MODELS = ["gemini-2.5-flash", "gemini-3.1-flash-lite"] as const;
 
 function normalizeEnvKey(raw: string | undefined, placeholders: string[]): string {
@@ -370,6 +371,7 @@ async function callOpenRouterText(params: {
   history?: Array<{ role: "user" | "assistant"; text: string }>;
   expectJson: boolean;
   timeoutMs?: number;
+  models?: readonly string[];
 }): Promise<string> {
   const openRouterKey = getOpenRouterApiKey();
   if (!openRouterKey) {
@@ -378,14 +380,14 @@ async function callOpenRouterText(params: {
   const origin =
     typeof window !== "undefined"
       ? window.location.origin
-      : "https://jatt-free-education-ai.vercel.app";
+      : "https://free-educational-complex-ai.app";
   return callOpenAiCompatibleChat({
     endpoint: OPENROUTER_ENDPOINT,
     apiKey: openRouterKey,
-    models: OPENROUTER_MODELS,
+    models: params.models ?? OPENROUTER_MODELS,
     extraHeaders: {
       "HTTP-Referer": origin,
-      "X-Title": "Jatt Free Education AI",
+      "X-Title": "Free Educational Complex AI",
     },
     systemPrompt: params.systemPrompt,
     userPrompt: params.userPrompt,
@@ -528,6 +530,30 @@ async function runDirectTextAi(params: {
   let lastError: unknown;
   let fallbackResult = "";
 
+  // 1. Primary: Frontend OpenRouter key (import.meta.env.VITE_OPENROUTER_API_KEY)
+  if (getOpenRouterApiKey()) {
+    for (const orModel of OPENROUTER_MODELS) {
+      try {
+        const resText = await callOpenRouterText({
+          ...params,
+          models: [orModel],
+        });
+        if (!params.validateText || params.validateText(resText)) {
+          return resText;
+        }
+        if (!fallbackResult) fallbackResult = resText;
+        lastError = new Error(`LANGUAGE_MISMATCH_OPENROUTER:${orModel}`);
+      } catch (err: unknown) {
+        lastError = err;
+        const status = (err as { status?: number })?.status;
+        if (status === 401 || status === 403) {
+          break;
+        }
+      }
+    }
+  }
+
+  // 2. Fallback: Groq (import.meta.env.VITE_GROQ_API_KEY)
   if (getGroqApiKey()) {
     for (const groqModel of GROQ_MODELS) {
       try {
@@ -538,27 +564,19 @@ async function runDirectTextAi(params: {
         if (!params.validateText || params.validateText(resText)) {
           return resText;
         }
-        fallbackResult = resText;
+        if (!fallbackResult) fallbackResult = resText;
         lastError = new Error(`LANGUAGE_MISMATCH_GROQ:${groqModel}`);
-      } catch (err) {
+      } catch (err: unknown) {
         lastError = err;
+        const status = (err as { status?: number })?.status;
+        if (status === 401 || status === 403) {
+          break;
+        }
       }
     }
   }
 
-  if (getOpenRouterApiKey()) {
-    try {
-      const resText = await callOpenRouterText(params);
-      if (!params.validateText || params.validateText(resText)) {
-        return resText;
-      }
-      if (!fallbackResult) fallbackResult = resText;
-      lastError = new Error("LANGUAGE_MISMATCH_OPENROUTER");
-    } catch (err) {
-      lastError = err;
-    }
-  }
-
+  // 3. Fallback: Gemini (import.meta.env.VITE_GEMINI_API_KEY)
   if (getGeminiApiKey()) {
     try {
       const resText = await callGeminiText(params);
@@ -584,6 +602,33 @@ async function runDirectJsonAi<T>(params: {
 }): Promise<T> {
   let lastError: unknown;
 
+  // 1. Primary: Frontend OpenRouter key (import.meta.env.VITE_OPENROUTER_API_KEY)
+  if (getOpenRouterApiKey()) {
+    for (const orModel of OPENROUTER_MODELS) {
+      try {
+        const rawOr = await callOpenRouterText({
+          systemPrompt: params.systemPrompt,
+          userPrompt: params.userPrompt,
+          expectJson: true,
+          timeoutMs: params.timeoutMs,
+          models: [orModel],
+        });
+        const parsedOr = safeParseJsonText<unknown>(rawOr);
+        if (parsedOr && params.validate(parsedOr)) {
+          return parsedOr;
+        }
+        lastError = new Error(`INVALID_OPENROUTER_JSON:${orModel}`);
+      } catch (err: unknown) {
+        lastError = err;
+        const status = (err as { status?: number })?.status;
+        if (status === 401 || status === 403) {
+          break;
+        }
+      }
+    }
+  }
+
+  // 2. Fallback: Groq (import.meta.env.VITE_GROQ_API_KEY)
   if (getGroqApiKey()) {
     for (const groqModel of GROQ_MODELS) {
       try {
@@ -609,24 +654,7 @@ async function runDirectJsonAi<T>(params: {
     }
   }
 
-  if (getOpenRouterApiKey()) {
-    try {
-      const rawOr = await callOpenRouterText({
-        systemPrompt: params.systemPrompt,
-        userPrompt: params.userPrompt,
-        expectJson: true,
-        timeoutMs: params.timeoutMs,
-      });
-      const parsedOr = safeParseJsonText<unknown>(rawOr);
-      if (parsedOr && params.validate(parsedOr)) {
-        return parsedOr;
-      }
-      lastError = new Error("INVALID_OPENROUTER_JSON");
-    } catch (err) {
-      lastError = err;
-    }
-  }
-
+  // 3. Fallback: Gemini (import.meta.env.VITE_GEMINI_API_KEY)
   if (getGeminiApiKey()) {
     try {
       const rawGemini = await callGeminiText({
@@ -822,16 +850,10 @@ export async function generateCourseClient(params: {
 
       return { ok: true, course };
     } catch (err: unknown) {
-      console.warn("[aiClient] generateCourseClient failed:", err);
-      const localCourse = buildLocalBoardCourseFallback(
-        cleanTopic,
-        boardRef,
-        params.language
+      console.warn(
+        "[aiClient] Direct client generateCourseClient failed, trying /api fallback:",
+        err
       );
-      if (localCourse) {
-        return { ok: true, course: localCourse };
-      }
-      return { ok: false, error: params.fallbackError };
     }
   }
 
@@ -930,8 +952,10 @@ export async function generateCourseFromBookClient(params: {
       });
       return { ok: true, course };
     } catch (err: unknown) {
-      console.warn("[aiClient] generateCourseFromBookClient failed:", err);
-      return { ok: false, error: params.fallbackError };
+      console.warn(
+        "[aiClient] Direct client generateCourseFromBookClient failed, trying /api fallback:",
+        err
+      );
     }
   }
 
@@ -1042,15 +1066,10 @@ export async function askTutorClient(params: {
       }
       return { ok: true, answer: safeAnswer };
     } catch (err: unknown) {
-      console.warn("[aiClient] askTutorClient failed:", err);
-      const boardMatch = findPakistaniBoardReference(cleanQuestion);
-      if (boardMatch && params.language === "en") {
-        return {
-          ok: true,
-          answer: `${boardMatch.boardLabel} (${boardMatch.classLabel} — ${boardMatch.subjectLabel}):\n${boardMatch.matchedChapterHint || boardMatch.authoritativeContext}`,
-        };
-      }
-      return { ok: false, error: params.fallbackError };
+      console.warn(
+        "[aiClient] Direct client askTutorClient failed, trying /api fallback:",
+        err
+      );
     }
   }
 
@@ -1184,8 +1203,10 @@ export async function generateBlackboardClient(params: {
 
       return { ok: true, slides: safeSlides };
     } catch (err: unknown) {
-      console.warn("[aiClient] generateBlackboardClient failed:", err);
-      return { ok: false, error: params.fallbackError };
+      console.warn(
+        "[aiClient] Direct client generateBlackboardClient failed, trying /api fallback:",
+        err
+      );
     }
   }
 
@@ -1372,8 +1393,10 @@ export async function generateLanguagePackClient(params: {
 
       return { ok: true, pack };
     } catch (err: unknown) {
-      console.warn("[aiClient] generateLanguagePackClient failed:", err);
-      return { ok: false, error: params.fallbackError };
+      console.warn(
+        "[aiClient] Direct client generateLanguagePackClient failed, trying /api fallback:",
+        err
+      );
     }
   }
 
@@ -1750,8 +1773,10 @@ export async function generateTextbookChapterClient(params: {
       }
       return { ok: true, chapter };
     } catch (err: unknown) {
-      console.warn("[aiClient] generateTextbookChapterClient failed:", err);
-      return { ok: false, error: params.fallbackError };
+      console.warn(
+        "[aiClient] Direct client generateTextbookChapterClient failed, trying /api fallback:",
+        err
+      );
     }
   }
 
@@ -2136,8 +2161,10 @@ export async function translateLessonBundleClient(params: {
 
       return { ok: true, bundle };
     } catch (err: unknown) {
-      console.warn("[aiClient] translateLessonBundleClient failed:", err);
-      return { ok: false, error: params.fallbackError };
+      console.warn(
+        "[aiClient] Direct client translateLessonBundleClient failed, trying /api fallback:",
+        err
+      );
     }
   }
 
@@ -2158,4 +2185,56 @@ export async function translateLessonBundleClient(params: {
     return { ok: false, error: result.error || params.fallbackError };
   }
   return { ok: true, bundle: result.data.bundle };
+}
+
+/**
+ * Translates non-English lesson steps or topics into exact English Wikimedia keywords
+ * directly from the browser using OpenRouter (with Groq/Gemini fallback) when running without a backend.
+ */
+export async function translateVisualKeywordsWithClientAi(
+  lessonTitle: string,
+  subjectTag: string,
+  items: Array<{ id: string; text: string }>
+): Promise<Record<string, string>> {
+  if (!hasClientAiKeys() || items.length === 0) {
+    return {};
+  }
+
+  try {
+    const promptItems = items
+      .slice(0, 12)
+      .map((item, idx) => `${idx + 1}. [${item.id}] ${item.text}`)
+      .join("\n");
+
+    const parsed = await runDirectJsonAi<Record<string, unknown>>({
+      systemPrompt:
+        "You translate multilingual educational lesson steps into exact, safe 2-3 word English Wikimedia image search keywords. Return ONLY a JSON object mapping each item id to a concise English search query.",
+      userPrompt: [
+        `Lesson Context: "${lessonTitle}" (Subject: "${subjectTag || "General"}")`,
+        "Convert each item below into 2-3 concrete English Wikimedia search words matching the exact physical object or topic (never output vague single words like 'cone', 'tip', 'organ', 'body', 'step', or 'lesson').",
+        promptItems,
+      ].join("\n"),
+      validate: (obj): obj is Record<string, unknown> =>
+        Boolean(obj && typeof obj === "object" && !Array.isArray(obj)),
+      timeoutMs: 4500,
+    });
+
+    const out: Record<string, string> = {};
+    for (const item of items) {
+      const val = parsed[item.id];
+      if (typeof val === "string") {
+        const clean = val
+          .replace(/[^a-zA-Z0-9\s-]/g, " ")
+          .replace(/\s+/g, " ")
+          .trim()
+          .slice(0, 60);
+        if (clean.length >= 3) {
+          out[item.id] = clean;
+        }
+      }
+    }
+    return out;
+  } catch {
+    return {};
+  }
 }

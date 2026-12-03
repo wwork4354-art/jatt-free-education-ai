@@ -15,6 +15,7 @@ import {
   detectTopicVisualTheme,
   fetchTopicGalleryPhotos,
   resolveStepVisualAsset,
+  StepVisualResult,
   TopicGalleryItem,
 } from "../utils/topicImages";
 import { SafeTopicImage } from "./SafeTopicImage";
@@ -30,6 +31,7 @@ interface LessonVisualDiagramsProps {
   fallbackSpeechCode?: string;
   offlineReaderMode?: boolean;
   sectionId?: string;
+  stepImagesById?: Record<string, StepVisualResult | null>;
 }
 
 function getSvgLabels(language: Language) {
@@ -156,6 +158,7 @@ export function LessonVisualDiagrams({
   fallbackSpeechCode,
   offlineReaderMode = false,
   sectionId = "studio-visuals",
+  stepImagesById,
 }: LessonVisualDiagramsProps) {
   const copy = getUiCopy(language);
   const langMeta = getWorldLanguage(language);
@@ -1627,6 +1630,8 @@ export function LessonVisualDiagrams({
               categoryId,
               idx
             );
+            const liveStepUrl =
+              stepImagesById?.[`step-${idx}`]?.url ?? livePhotos[idx]?.url;
             return (
               <button
                 key={`${slide.stepNumber}-${idx}`}
@@ -1640,7 +1645,7 @@ export function LessonVisualDiagrams({
               >
                 <div className="aspect-[16/9] w-full bg-slate-100 overflow-hidden border-b border-emerald-200/80">
                   <SafeTopicImage
-                    src={slideVisual.src}
+                    src={liveStepUrl || slideVisual.src}
                     fallbackSrc={slideVisual.fallbackSrc}
                     alt={`${slide.title} — ${lessonTitle}`}
                     fallbackLabel={slide.title}

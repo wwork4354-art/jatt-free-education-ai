@@ -1,5 +1,6 @@
 import { CategoryId, Language } from "../types/education";
 import { getWorldLanguage } from "../data/languages";
+import { translateVisualKeywordsWithClientAi } from "./aiClient";
 
 export type TopicVisualTheme =
   | "bridal_makeup"
@@ -25,10 +26,30 @@ export interface TopicGalleryItem {
 }
 
 const CLIENT_ALWAYS_BLOCKED_RE =
-  /\b(anatomy|reproductive|reproduction|pelvis|pelvic|vulva|vagina|vaginal|penis|penile|genital|genitalia|medical|organ|organs|nudity|nude|naked|nsfw|erotic|porn|surgery|surgical|cadaver|autopsy|skeleton|uterus|ovary|cervix|scrotum|testicle|clitoris|breast|buttock|fetus|embryo|human_body|grays_anatomy)\b/i;
+  /\b(reproductive|reproduction|pelvis|pelvic|vulva|vagina|vaginal|penis|penile|genital|genitalia|nudity|nude|naked|nsfw|erotic|porn|pornography|fetish|sexual|sexuality|uterus|ovary|cervix|scrotum|testicle|clitoris|breast|breasts|buttock|fetus|embryo|grays_anatomy|gray's_anatomy)\b/i;
 
-export function isSafeClientImageCandidate(url: string, caption = ""): boolean {
-  if (!url || !url.startsWith("https://upload.wikimedia.org/")) return false;
+const CLIENT_MEDICAL_ANATOMY_RE =
+  /\b(anatomy|anatomical|medical|medicine|organ|organs|surgery|surgical|clinical|pathology|cadaver|autopsy|skeleton|skeletal|dissection|radiograph|x-ray|ultrasound|lesion|wound|tumor|cancer|disease|syndrome|diagnosis|hospital|human_body|human body)\b/i;
+
+const EXPLICIT_BIO_MED_ANATOMY_RE =
+  /\b(biology|biological|botany|zoology|medical|medicine|anatomy|anatomical|physiology|microbiology|genetics|cell\s*biology|photosynthesis|ecology|mbbs|nursing|pharmacy|healthcare|human\s*heart|human\s*brain|human\s*eye|human\s*body|digestive\s*system|respiratory\s*system|circulatory\s*system|nervous\s*system|skeletal\s*system|muscular\s*system|kidney|lungs|liver|stomach|blood\s*circulation|neuron|mitosis|meiosis|dna|chloroplast)\b|بائیولوجی|حیاتیات|نباتات|تشریح|میڈیکل|طب|انسانی\s*جسم|دل\s*اور\s*خون|پھیپھڑے|گردے/i;
+
+export function isMedicalBioAnatomyTopic(contextText: string): boolean {
+  return EXPLICIT_BIO_MED_ANATOMY_RE.test(contextText);
+}
+
+export function isSafeClientImageCandidate(
+  url: string,
+  caption = "",
+  allowMedicalAnatomy = false
+): boolean {
+  if (
+    !url ||
+    (!url.startsWith("https://upload.wikimedia.org/") &&
+      !url.startsWith("https://thumb.wikimedia.org/"))
+  ) {
+    return false;
+  }
   let decoded = url;
   try {
     decoded = decodeURIComponent(url);
@@ -37,7 +58,13 @@ export function isSafeClientImageCandidate(url: string, caption = ""): boolean {
   }
   const inspect = `${decoded} ${caption}`.replace(/[_-]+/g, " ").toLowerCase();
   if (/\.(svg|tif|tiff|ogg|ogv|webm|pdf)(?:\?|$)/i.test(url)) return false;
+  if (/(\.svg\.|half_adder|commons-logo|wiki-logo|padlock)/i.test(inspect)) {
+    return false;
+  }
   if (CLIENT_ALWAYS_BLOCKED_RE.test(inspect)) return false;
+  if (!allowMedicalAnatomy && CLIENT_MEDICAL_ANATOMY_RE.test(inspect)) {
+    return false;
+  }
   return true;
 }
 
@@ -241,7 +268,7 @@ export function resolveStepVisualAsset(
   ) {
     matchedPath = "/src/assets/images/topic_science_lab_1796287174469.jpg";
   } else if (
-    /(microscope|leaf|plant|chlorophyll|cell|slide|botany|specimen|photosynthesis|پودا|پتا|خلیہ|خوردبین)/.test(
+    /(microscope|leaf|plant|chlorophyll|cell|slide|botany|specimen|photosynthesis|heart|brain|kidney|lungs|biology|anatomy|medical|پودا|پتا|خلیہ|خوردبین|بائیولوجی|میڈیکل|تشریح)/.test(
       stepLower
     )
   ) {
@@ -253,7 +280,7 @@ export function resolveStepVisualAsset(
   ) {
     matchedPath = "/src/assets/images/topic_math_geometry_1796287175745.jpg";
   } else if (
-    /(code|python|javascript|html|css|function|loop|variable|script|terminal|laptop|programming|کوڈنگ|کمپیوٹر)/.test(
+    /(computer|keyboard|mouse|monitor|cpu|ram|motherboard|hardware|code|python|javascript|html|css|function|loop|variable|script|terminal|laptop|programming|software|کوڈنگ|کمپیوٹر|کی\s*بورڈ|ماؤس)/.test(
       stepLower
     )
   ) {
@@ -382,6 +409,222 @@ const CLIENT_TOPIC_IMAGE_CACHE = new Map<
   Array<{ url: string; caption: string }>
 >();
 
+export interface StepVisualResult {
+  url: string;
+  caption: string;
+  query: string;
+}
+
+const CLIENT_STEP_IMAGE_CACHE = new Map<
+  string,
+  Record<string, StepVisualResult | null>
+>();
+
+const CLIENT_URDU_ROMAN_TOKEN_MAP: Array<[RegExp, string]> = [
+  [/\b(cone|nok)\b|کون|نوک/i, "henna mehndi cone"],
+  [/\b(mehndi|mehendi|henna|tikki|mandala)\b|مہندی|حنا|منڈالا/i, "mehndi henna"],
+  [/\b(bridal|dulhan)\b|دلہن/i, "bridal henna mehndi"],
+  [/\b(makeup|parlor|parlour|eyeshadow|lipstick|foundation|facial|ctm)\b|میک\s*اپ|پارلر|بیوٹی/i, "cosmetics makeup"],
+  [/\b(silai|sewing|tailor|stitching|kurti|kameez|shalwar|kapra)\b|سلائی|درزی|کٹنگ|کپڑا/i, "sewing machine tailoring"],
+  [/\b(cooking|baking|pakwan|recipe|kitchen|khana)\b|کھانا|کوکنگ|بیکنگ/i, "cooking kitchen"],
+  [/\b(keyboard)\b|کی\s*بورڈ/i, "computer keyboard"],
+  [/\b(mouse)\b|ماؤس/i, "computer mouse"],
+  [/\b(cpu|processor|motherboard|ram|memory)\b/i, "microprocessor computer hardware"],
+  [/\b(computer|laptop|desktop|monitor)\b|کمپیوٹر|لیپ\s*ٹاپ/i, "computer desktop"],
+  [/\b(python|javascript|html|css|coding|programming)\b|کوڈنگ|پروگرامنگ/i, "computer programming"],
+  [/\b(circuit|battery|voltage|current|bulb|bijli)\b|بجلی|سرکٹ|بلب/i, "electrical circuit"],
+  [/\b(physics|force|motion|newton|gravity|prism|optics)\b|فزکس|قوت|حرکت/i, "physics experiment"],
+  [/\b(chemistry|atom|molecule|acid|base|kimiya)\b|کیمسٹری|ایٹم/i, "chemistry laboratory"],
+  [/\b(photosynthesis|chlorophyll|leaf|plant|botany|pauda)\b|پودا|پتا/i, "photosynthesis leaf"],
+  [/\b(microscope|cell|biology|khaliya)\b|بائیولوجی|خلیہ|خوردبین/i, "optical microscope"],
+  [/\b(heart|cardiac|dil)\b|دل/i, "human heart"],
+  [/\b(brain|neuron|dimagh)\b|دماغ/i, "human brain"],
+  [/\b(geometry|triangle|angle|trigonometry)\b|مثلث|زاویہ|جیومیٹری/i, "geometry triangle"],
+  [/\b(math|mathematics|algebra|equation|fraction|riyazi|hisab)\b|ریاضی|حساب/i, "mathematics equations"],
+  [/\b(button\s*button|story|novel|poem|literature|grammar|english|urdu)\b|انگریزی|اردو|شاعری|کتاب/i, "literature library book"],
+];
+
+const CLIENT_VISUAL_STOPWORDS = new Set([
+  "cone", "tip", "tips", "organ", "body", "part", "parts", "step", "steps",
+  "lesson", "lessons", "chapter", "unit", "class", "first", "second", "year",
+  "guide", "overview", "practical", "exercise", "example", "introduction",
+  "hand", "hands", "design", "art", "study", "ka", "ki", "ke", "ko", "se",
+  "par", "mein", "aur", "hai", "hain", "kya", "kaise", "tarika", "banane",
+  "karne", "lagane", "saaf", "seekhne", "samajhne", "nok",
+]);
+
+function normalizeClientVisualQuery(
+  rawText: string,
+  subjectTag: string,
+  lessonTitle = ""
+): string {
+  const combined = `${rawText} ${subjectTag} ${lessonTitle}`.trim();
+  for (const [pattern, mapped] of CLIENT_URDU_ROMAN_TOKEN_MAP) {
+    if (pattern.test(rawText)) return mapped;
+  }
+  const asciiWords = rawText
+    .replace(/[^a-zA-Z\s-]/g, " ")
+    .split(/\s+/)
+    .filter((w) => w.length >= 3 && !CLIENT_VISUAL_STOPWORDS.has(w.toLowerCase()))
+    .slice(0, 3);
+  if (asciiWords.length > 0) return asciiWords.join(" ");
+
+  for (const [pattern, mapped] of CLIENT_URDU_ROMAN_TOKEN_MAP) {
+    if (pattern.test(combined)) return mapped;
+  }
+  return "classroom study books";
+}
+
+function isBrowserResultSafeAndRelevant(
+  url: string,
+  title: string,
+  categoriesText: string,
+  searchTerm: string,
+  allowMedicalAnatomy: boolean,
+  width?: number,
+  height?: number
+): boolean {
+  if (typeof width === "number" && width < 200) return false;
+  if (typeof height === "number" && height < 140) return false;
+  if (!isSafeClientImageCandidate(url, `${title} ${categoriesText}`, allowMedicalAnatomy)) {
+    return false;
+  }
+  if (!allowMedicalAnatomy && CLIENT_MEDICAL_ANATOMY_RE.test(categoriesText)) {
+    return false;
+  }
+  const keywords = searchTerm
+    .toLowerCase()
+    .split(/\s+/)
+    .filter((w) => w.length >= 3 && !CLIENT_VISUAL_STOPWORDS.has(w));
+  if (keywords.length === 0) return true;
+  const inspect = `${title} ${url} ${categoriesText}`
+    .replace(/[_-]+/g, " ")
+    .toLowerCase();
+  return keywords.some((kw) => inspect.includes(kw));
+}
+
+async function searchWikimediaDirectFromBrowser(
+  searchTerm: string,
+  allowMedicalAnatomy: boolean,
+  limit = 3
+): Promise<Array<{ url: string; caption: string }>> {
+  const results: Array<{ url: string; caption: string }> = [];
+  const seen = new Set<string>();
+
+  try {
+    const wikiUrl = `https://en.wikipedia.org/w/api.php?action=query&generator=search&gsrsearch=${encodeURIComponent(
+      searchTerm
+    )}&gsrnamespace=0&gsrlimit=10&prop=pageimages|categories&cllimit=25&piprop=thumbnail&pithumbsize=640&format=json&origin=*`;
+    const resp = await fetch(wikiUrl);
+    if (resp.ok) {
+      const data = (await resp.json()) as {
+        query?: {
+          pages?: Record<
+            string,
+            {
+              index?: number;
+              title?: string;
+              categories?: Array<{ title?: string }>;
+              thumbnail?: { source?: string; width?: number; height?: number };
+            }
+          >;
+        };
+      };
+      const pages = Object.values(data.query?.pages ?? {}).sort(
+        (a, b) => (a.index ?? 99) - (b.index ?? 99)
+      );
+      for (const p of pages) {
+        const src = p.thumbnail?.source;
+        const title = p.title ?? "";
+        const catText = (p.categories ?? []).map((c) => c?.title ?? "").join(" ");
+        if (
+          src &&
+          !seen.has(src) &&
+          isBrowserResultSafeAndRelevant(
+            src,
+            title,
+            catText,
+            searchTerm,
+            allowMedicalAnatomy,
+            p.thumbnail?.width,
+            p.thumbnail?.height
+          )
+        ) {
+          seen.add(src);
+          results.push({ url: src, caption: title.slice(0, 60) });
+        }
+        if (results.length >= limit) break;
+      }
+    }
+  } catch {
+    // try Commons fallback below
+  }
+
+  if (results.length < 2) {
+    try {
+      const commonsUrl = `https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrsearch=${encodeURIComponent(
+        `${searchTerm} filetype:bitmap`
+      )}&gsrnamespace=6&gsrlimit=10&prop=imageinfo|categories&cllimit=20&iiprop=url|size&iiurlwidth=640&format=json&origin=*`;
+      const resp = await fetch(commonsUrl);
+      if (resp.ok) {
+        const data = (await resp.json()) as {
+          query?: {
+            pages?: Record<
+              string,
+              {
+                index?: number;
+                title?: string;
+                categories?: Array<{ title?: string }>;
+                imageinfo?: Array<{
+                  thumburl?: string;
+                  url?: string;
+                  thumbwidth?: number;
+                  thumbheight?: number;
+                  width?: number;
+                  height?: number;
+                }>;
+              }
+            >;
+          };
+        };
+        const pages = Object.values(data.query?.pages ?? {}).sort(
+          (a, b) => (a.index ?? 99) - (b.index ?? 99)
+        );
+        for (const p of pages) {
+          const info = p.imageinfo?.[0];
+          const src = info?.thumburl || info?.url;
+          const title = (p.title ?? "").replace(/^File:/i, "").replace(/\.[^.]+$/, "");
+          const catText = (p.categories ?? []).map((c) => c?.title ?? "").join(" ");
+          if (
+            src &&
+            !seen.has(src) &&
+            isBrowserResultSafeAndRelevant(
+              src,
+              title,
+              catText,
+              searchTerm,
+              allowMedicalAnatomy,
+              info?.thumbwidth ?? info?.width,
+              info?.thumbheight ?? info?.height
+            )
+          ) {
+            seen.add(src);
+            results.push({
+              url: src,
+              caption: title.replace(/[_-]+/g, " ").slice(0, 60),
+            });
+          }
+          if (results.length >= limit) break;
+        }
+      }
+    } catch {
+      // keep existing results
+    }
+  }
+
+  return results.slice(0, limit);
+}
+
 export async function fetchTopicGalleryPhotos(
   lessonTitle: string,
   subjectTag: string,
@@ -394,7 +637,10 @@ export async function fetchTopicGalleryPhotos(
     return [];
   }
 
-  const cacheKey = `v4:${lessonTitle.toLowerCase()}::${subjectTag.toLowerCase()}`;
+  const allowMedicalAnatomy = isMedicalBioAnatomyTopic(
+    `${lessonTitle} ${subjectTag}`
+  );
+  const cacheKey = `v6:${allowMedicalAnatomy ? "medbio" : "safe"}:${lessonTitle.toLowerCase()}::${subjectTag.toLowerCase()}`;
   const cached = CLIENT_TOPIC_IMAGE_CACHE.get(cacheKey);
   if (cached) {
     return cached;
@@ -403,27 +649,53 @@ export async function fetchTopicGalleryPhotos(
   const controller = new AbortController();
   const timer =
     typeof window !== "undefined"
-      ? window.setTimeout(() => controller.abort(), 3200)
+      ? window.setTimeout(() => controller.abort(), 4500)
       : null;
 
   try {
-    const resp = await fetch(
-      `/api/topic-images?q=${encodeURIComponent(
-        lessonTitle
-      )}&subject=${encodeURIComponent(subjectTag)}`,
-      { signal: controller.signal }
-    );
-    if (!resp.ok) return [];
-    const data = (await resp.json()) as {
-      images?: Array<{ url?: string; caption?: string }>;
-    };
-    const valid = (data.images ?? [])
-      .filter(
-        (item): item is { url: string; caption: string } =>
-          typeof item?.url === "string" &&
-          isSafeClientImageCandidate(item.url, item.caption ?? "")
-      )
-      .slice(0, 3);
+    let valid: Array<{ url: string; caption: string }> = [];
+
+    try {
+      const resp = await fetch(
+        `/api/topic-images?q=${encodeURIComponent(
+          lessonTitle
+        )}&subject=${encodeURIComponent(subjectTag)}`,
+        { signal: controller.signal }
+      );
+      if (resp.ok) {
+        const data = (await resp.json()) as {
+          images?: Array<{ url?: string; caption?: string }>;
+        };
+        valid = (data.images ?? [])
+          .filter(
+            (item): item is { url: string; caption: string } =>
+              typeof item?.url === "string" &&
+              isSafeClientImageCandidate(
+                item.url,
+                item.caption ?? "",
+                allowMedicalAnatomy
+              )
+          )
+          .slice(0, 3);
+      }
+    } catch {
+      // Static deploy without Express server falls back cleanly to browser Wikimedia search below
+    }
+
+    if (valid.length === 0) {
+      const aiMap = await translateVisualKeywordsWithClientAi(
+        lessonTitle,
+        subjectTag,
+        [{ id: "topic", text: lessonTitle }]
+      );
+      const searchTerm =
+        aiMap.topic || normalizeClientVisualQuery(lessonTitle, subjectTag);
+      valid = await searchWikimediaDirectFromBrowser(
+        searchTerm,
+        allowMedicalAnatomy,
+        3
+      );
+    }
 
     if (CLIENT_TOPIC_IMAGE_CACHE.size > 40) {
       const first = CLIENT_TOPIC_IMAGE_CACHE.keys().next().value;
@@ -433,6 +705,145 @@ export async function fetchTopicGalleryPhotos(
     return valid;
   } catch {
     return [];
+  } finally {
+    if (timer !== null && typeof window !== "undefined") {
+      window.clearTimeout(timer);
+    }
+  }
+}
+
+export async function fetchStepSpecificImages(
+  lessonTitle: string,
+  subjectTag: string,
+  items: Array<{ id: string; text: string }>,
+  offlineReaderMode: boolean
+): Promise<Record<string, StepVisualResult | null>> {
+  if (
+    offlineReaderMode ||
+    items.length === 0 ||
+    (typeof navigator !== "undefined" && navigator.onLine === false)
+  ) {
+    return {};
+  }
+
+  const allowMedicalAnatomy = isMedicalBioAnatomyTopic(
+    `${lessonTitle} ${subjectTag} ${items.map((i) => i.text).join(" ")}`
+  );
+  const signature = items
+    .map((i) => `${i.id}:${i.text.slice(0, 60)}`)
+    .join("|");
+  const cacheKey = `v6:${allowMedicalAnatomy ? "medbio" : "safe"}:${lessonTitle.toLowerCase()}::${signature}`;
+  const cached = CLIENT_STEP_IMAGE_CACHE.get(cacheKey);
+  if (cached) {
+    return cached;
+  }
+
+  const controller = new AbortController();
+  const timer =
+    typeof window !== "undefined"
+      ? window.setTimeout(() => controller.abort(), 6500)
+      : null;
+
+  try {
+    const verified: Record<string, StepVisualResult | null> = {};
+    let serverSucceeded = false;
+
+    try {
+      const resp = await fetch("/api/step-images", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ lessonTitle, subjectTag, items }),
+        signal: controller.signal,
+      });
+      if (resp.ok) {
+        const data = (await resp.json()) as {
+          imagesById?: Record<
+            string,
+            { url?: string; caption?: string; query?: string } | null
+          >;
+        };
+        if (data.imagesById && Object.keys(data.imagesById).length > 0) {
+          serverSucceeded = true;
+          for (const [id, entry] of Object.entries(data.imagesById)) {
+            if (
+              entry &&
+              typeof entry.url === "string" &&
+              isSafeClientImageCandidate(
+                entry.url,
+                entry.caption ?? "",
+                allowMedicalAnatomy
+              )
+            ) {
+              verified[id] = {
+                url: entry.url,
+                caption: entry.caption ?? lessonTitle,
+                query: entry.query ?? "",
+              };
+            } else {
+              verified[id] = null;
+            }
+          }
+        }
+      }
+    } catch {
+      // Fall through to direct browser translation + Wikimedia CORS search
+    }
+
+    if (!serverSucceeded) {
+      const aiKeywords = await translateVisualKeywordsWithClientAi(
+        lessonTitle,
+        subjectTag,
+        items
+      );
+      const queryById: Record<string, string> = {};
+      for (const item of items) {
+        queryById[item.id] =
+          aiKeywords[item.id] ||
+          normalizeClientVisualQuery(item.text, subjectTag, lessonTitle);
+      }
+      const uniqueQueries = Array.from(new Set(Object.values(queryById)));
+      const queryResults = new Map<
+        string,
+        Array<{ url: string; caption: string }>
+      >();
+      await Promise.all(
+        uniqueQueries.map(async (q) => {
+          const found = await searchWikimediaDirectFromBrowser(
+            q,
+            allowMedicalAnatomy,
+            4
+          );
+          queryResults.set(q, found);
+        })
+      );
+
+      const usedUrls = new Set<string>();
+      for (const item of items) {
+        const kw = queryById[item.id] ?? "classroom study books";
+        const candidates = queryResults.get(kw) ?? [];
+        const chosen =
+          candidates.find((c) => !usedUrls.has(c.url)) ?? candidates[0] ?? null;
+        if (chosen) {
+          usedUrls.add(chosen.url);
+          verified[item.id] = {
+            url: chosen.url,
+            caption: chosen.caption,
+            query: kw,
+          };
+        } else {
+          verified[item.id] = null;
+        }
+      }
+    }
+
+    if (CLIENT_STEP_IMAGE_CACHE.size > 40) {
+      const first = CLIENT_STEP_IMAGE_CACHE.keys().next().value;
+      if (first) CLIENT_STEP_IMAGE_CACHE.delete(first);
+    }
+    CLIENT_STEP_IMAGE_CACHE.set(cacheKey, verified);
+    return verified;
+  } catch {
+    return {};
   } finally {
     if (timer !== null && typeof window !== "undefined") {
       window.clearTimeout(timer);

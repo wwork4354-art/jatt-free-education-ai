@@ -16,7 +16,10 @@ import {
 import { CategoryId, Language, TextbookChapter } from "../types/education";
 import { getUiCopy } from "../data/translations";
 import { getWorldLanguage } from "../data/languages";
-import { resolveStepVisualAsset } from "../utils/topicImages";
+import {
+  resolveStepVisualAsset,
+  StepVisualResult,
+} from "../utils/topicImages";
 import { SafeTopicImage } from "./SafeTopicImage";
 
 interface LessonTextbookSectionProps {
@@ -24,6 +27,7 @@ interface LessonTextbookSectionProps {
   chapter: TextbookChapter;
   subjectTag?: string;
   categoryId?: CategoryId;
+  stepImagesById?: Record<string, StepVisualResult | null>;
   isGenerating: boolean;
   isSavedOffline: boolean;
   onToggleSaveOffline: () => void;
@@ -41,6 +45,7 @@ export function LessonTextbookSection({
   chapter,
   subjectTag = "",
   categoryId = "school",
+  stepImagesById,
   isGenerating,
   isSavedOffline,
   onToggleSaveOffline,
@@ -250,7 +255,11 @@ export function LessonTextbookSection({
 
                 <div className="aspect-[4/3] w-full rounded-xl overflow-hidden border border-amber-200/80 bg-white shadow-xs">
                   <SafeTopicImage
-                    src={sectionVisual.src}
+                    src={
+                      stepImagesById?.[`section-${idx}`]?.url ||
+                      stepImagesById?.[`step-${idx}`]?.url ||
+                      sectionVisual.src
+                    }
                     fallbackSrc={sectionVisual.fallbackSrc}
                     alt={`${section.heading} — ${chapter.chapterTitle}`}
                     fallbackLabel={section.heading}
@@ -305,21 +314,41 @@ export function LessonTextbookSection({
         )}
 
       {/* Real-Life Examples / Solved Steps */}
-      {chapter.realLifeExamplesBody && (
-        <div className="rounded-xl bg-slate-50 border border-slate-200 p-4 sm:p-5 space-y-2">
-          <div className="inline-flex items-center gap-2 text-[#0f2942]">
-            <Lightbulb className="w-4 h-4 text-amber-600 shrink-0" aria-hidden="true" />
-            <h3 className="text-sm sm:text-base font-bold">
-              {copy.textbookExamplesLabel}: {chapter.realLifeExamplesTitle}
-            </h3>
+      {chapter.realLifeExamplesBody && (() => {
+        const exampleVisual = resolveStepVisualAsset(
+          `${chapter.realLifeExamplesTitle} ${chapter.realLifeExamplesBody}`,
+          chapter.chapterTitle,
+          subjectTag,
+          categoryId,
+          1
+        );
+        return (
+          <div className="rounded-xl bg-slate-50 border border-slate-200 p-4 sm:p-5 grid grid-cols-1 md:grid-cols-[190px_1fr] gap-4 items-start">
+            <div className="aspect-[4/3] w-full rounded-lg overflow-hidden border border-slate-200 bg-white">
+              <SafeTopicImage
+                src={stepImagesById?.practical?.url || exampleVisual.src}
+                fallbackSrc={exampleVisual.fallbackSrc}
+                alt={`${chapter.realLifeExamplesTitle} — ${chapter.chapterTitle}`}
+                fallbackLabel={chapter.realLifeExamplesTitle}
+                className="w-full h-full object-cover"
+              />
+            </div>
+            <div className="space-y-2 min-w-0">
+              <div className="inline-flex items-center gap-2 text-[#0f2942]">
+                <Lightbulb className="w-4 h-4 text-amber-600 shrink-0" aria-hidden="true" />
+                <h3 className="text-sm sm:text-base font-bold">
+                  {copy.textbookExamplesLabel}: {chapter.realLifeExamplesTitle}
+                </h3>
+              </div>
+              <p
+                className={`text-slate-800 whitespace-pre-line font-medium ${bodyFontClass}`}
+              >
+                {chapter.realLifeExamplesBody}
+              </p>
+            </div>
           </div>
-          <p
-            className={`text-slate-800 whitespace-pre-line font-medium ${bodyFontClass}`}
-          >
-            {chapter.realLifeExamplesBody}
-          </p>
-        </div>
-      )}
+        );
+      })()}
 
       {/* Board-Pattern Short Questions & Answers */}
       {chapter.shortQuestions && chapter.shortQuestions.length > 0 && (
