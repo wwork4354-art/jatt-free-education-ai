@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { Language, TextbookChapter } from "../types/education";
 import { getUiCopy } from "../data/translations";
+import { getWorldLanguage } from "../data/languages";
 
 interface LessonTextbookSectionProps {
   language: Language;
@@ -39,6 +40,8 @@ export function LessonTextbookSection({
   onToggleSaveOffline,
 }: LessonTextbookSectionProps) {
   const copy = getUiCopy(language);
+  const langMeta = getWorldLanguage(language);
+  const isRtl = Boolean(langMeta.isRtl);
   const isBilingual = language !== "en";
   const [fontScaleIdx, setFontScaleIdx] = useState(1);
   const [revealedAnswers, setRevealedAnswers] = useState<
@@ -53,6 +56,7 @@ export function LessonTextbookSection({
 
   return (
     <section
+      dir={isRtl ? "rtl" : "ltr"}
       aria-labelledby="textbook-chapter-heading"
       className="rounded-2xl bg-[#fffdf8] border border-amber-200/80 shadow-xs p-5 sm:p-7 space-y-6"
     >

@@ -51,6 +51,7 @@ export interface LessonNoteContent {
   keyPoints: string[];
   exampleTitle: string;
   exampleBody: string;
+  proTips?: string[];
 }
 
 export interface BilingualPair {

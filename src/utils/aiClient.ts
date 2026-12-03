@@ -30,6 +30,7 @@ export interface GeneratedCoursePayload {
       keyPoints: string[];
       exampleTitle: string;
       exampleBody: string;
+      proTips?: string[];
       blackboardSlides?: BlackboardSlide[];
       quiz: Array<{
         question: string;
@@ -130,16 +131,16 @@ function buildBilingualTeacherRule(
   nativeLanguageName: string | undefined
 ): string {
   if (!language || language === "en") {
-    return "PURE ENGLISH MODE: Teach and write EVERY heading, paragraph, summary, example, Q&A, vocabulary item, blackboard step, and quiz purely in clear, academic English. Do NOT mix Urdu/Hindi translations.";
+    return "PURE ENGLISH MODE: Teach and write EVERY heading, paragraph, summary, step-by-step note, practical exercise, pro tip, Q&A, vocabulary item, blackboard step, and quiz purely in clear, academic English. Do NOT mix Urdu/Hindi translations.";
   }
   const targetDesc =
     language === "ur"
       ? "Urdu script (اردو)"
       : language === "roman"
-        ? "Roman Urdu (everyday Urdu in English letters + standard English terms)"
+        ? "Roman Urdu (everyday Urdu in English letters + standard English study terms)"
         : `${languageName || language} (${nativeLanguageName || languageName || language})`;
 
-  return `TEACHER-STYLE BILINGUAL CLASSROOM MODE (${targetDesc}): Teach exactly like a real Pakistani/South Asian classroom teacher ('Sir pehle English parhate hain, phir apni zuban mein samjhate hain'). For textbook sections, translation passages, short Q&A, and blackboard steps, provide the original English line/paragraph first (in englishText / english / questionEnglish / englishLine) AND immediately provide a crystal-clear explanation & translation in ${targetDesc} (in body / translation / answer / boardLines / narration). Write all quizzes and exercises in ${targetDesc}.`;
+  return `STRICT TARGET LANGUAGE & BILINGUAL CLASSROOM MODE (${targetDesc}): Teach like a real local teacher. CRITICAL: Write 100% of courseTitle, moduleTitle, lesson title, summary, overview, ALL step-by-step keyPoints, exampleTitle, exampleBody (practical exercise), proTips, and ALL quiz questions/options/explanations completely in ${targetDesc}. NEVER leave Easy Lesson Notes, step lists, practical steps, or quizzes in raw English when ${targetDesc} is selected. For textbook sections, translation passages, and optional 'englishOverview' / 'englishText' / 'englishLine' fields only, keep the short original English line alongside full ${targetDesc} explanation.`;
 }
 
 function isBoardCurriculumQuery(topic: string): boolean {
@@ -597,9 +598,10 @@ const COURSE_JSON_SCHEMA_PROMPT = `Return ONLY valid JSON matching this exact st
           "youtubeSearchQueryLocal": "4-7 word YouTube lecture query in student's language (e.g. Urdu/Hindi)",
           "englishOverview": "original English concept overview paragraph",
           "overview": "detailed easy-to-read explanation in target language",
-          "keyPoints": ["point 1", "point 2", "point 3", "point 4"],
-          "exampleTitle": "string",
-          "exampleBody": "string",
+          "keyPoints": ["Step 1 ...", "Step 2 ...", "Step 3 ...", "Step 4 ..."],
+          "exampleTitle": "Practical Exercise title in target language",
+          "exampleBody": "Real-world hands-on practical exercise steps in target language",
+          "proTips": ["pro tip 1 in target language", "pro tip 2 in target language"],
           "blackboardSlides": [
             {
               "stepNumber": 1,
@@ -1676,6 +1678,7 @@ interface RawTranslatedLessonBundle {
     keyPoints?: string[];
     exampleTitle?: string;
     exampleBody?: string;
+    proTips?: string[];
   };
   blackboardSlides?: BlackboardSlide[];
   quiz?: Array<{
@@ -1734,7 +1737,7 @@ export async function translateLessonBundleClient(params: {
         boardRef
           ? `PRESERVE OFFICIAL BOARD FACTS: ${boardRef.matchedChapterHint || boardRef.authoritativeContext}`
           : "",
-        "Translate ALL headings, lessonTitle, lessonSummary, notes, blackboardSlides (with 1 interactive exercise slide using practicePrompt), quiz MCQs, AND textbookChapter (with sections, translationPassages if bilingual, shortQuestions, synonymsAndVocab, moralOrTheme, and practiceQuestions).",
+        "STRICT TRANSLATION RULE: Translate 100% of headings, courseTitle, lessonTitle, lessonSummary, notes.overview, notes.keyPoints (step-by-step from Step 1 onwards), notes.exampleTitle, notes.exampleBody (practical hands-on exercise), notes.proTips (2-3 pro tips), blackboardSlides (with 1 interactive exercise slide using practicePrompt), quiz MCQs, AND textbookChapter into the target language. NEVER leave notes, steps, practical instructions, or quiz options in English when translating to Urdu, Roman Urdu, Hindi, Arabic, or any non-English language.",
         `Return ONLY valid JSON matching this exact structure (no markdown fences):
 {
   "courseTitle": "string",
@@ -1746,7 +1749,8 @@ export async function translateLessonBundleClient(params: {
     "overview": "translated overview",
     "keyPoints": ["point 1", "point 2", "point 3", "point 4"],
     "exampleTitle": "string",
-    "exampleBody": "string"
+    "exampleBody": "string",
+    "proTips": ["pro tip 1", "pro tip 2"]
   },
   "blackboardSlides": [
     {
@@ -1952,6 +1956,12 @@ export async function translateLessonBundleClient(params: {
             raw.notes?.exampleBody || params.exampleBody,
             1200
           ),
+          proTips: Array.isArray(raw.notes?.proTips)
+            ? raw.notes.proTips
+                .slice(0, 4)
+                .map((p) => sanitizeTutorOutput(String(p), 220))
+                .filter(Boolean)
+            : undefined,
         },
         blackboardSlides: safeSlides,
         quiz: safeQuiz,

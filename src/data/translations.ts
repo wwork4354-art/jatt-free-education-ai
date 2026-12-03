@@ -80,9 +80,16 @@ export interface UiCopy {
   savedOfflineBtn: string;
   removeOfflineBtn: string;
   keyTakeaways: string;
+  stepGuideHeading: string;
   workedExample: string;
+  practicalHandsOnHeading: string;
+  practicalExerciseLabel: string;
+  practicalProTipsLabel: string;
+  conceptMapLabel: string;
   explainToMeBtn: string;
   readNotesAloudBtn: string;
+  pauseReadingNotesBtn: string;
+  resumeReadingNotesBtn: string;
   stopReadingNotesBtn: string;
   quizHeading: string;
   quizSubheading: string;
@@ -332,15 +339,22 @@ const EN_COPY: UiCopy = {
   stepLabel: "Step",
   generatingBoardMsg: "Preparing step-by-step visual blackboard...",
   closeBoardBtn: "Close Board",
-  offlineNotesHeading: "Easy Lesson Notes",
+  offlineNotesHeading: "Step-by-Step Easy Lesson Notes",
   saveOfflineBtn: "Save Full Lesson Offline",
   savedOfflineBtn: "Full Lesson Saved Offline",
   removeOfflineBtn: "Remove Offline Copy",
   keyTakeaways: "Key Points to Remember",
+  stepGuideHeading: "Step-by-Step Easy Lesson Guide",
   workedExample: "Simple Example",
+  practicalHandsOnHeading: "Practical Hands-On Exercise & Pro Tips",
+  practicalExerciseLabel: "Real-World Practical Exercise",
+  practicalProTipsLabel: "Pro Tips",
+  conceptMapLabel: "Concept Map",
   explainToMeBtn: "Samajh Nahi Aaya? Ask AI",
   readNotesAloudBtn: "Listen (Read Aloud)",
-  stopReadingNotesBtn: "Stop Audio",
+  pauseReadingNotesBtn: "Pause",
+  resumeReadingNotesBtn: "Resume",
+  stopReadingNotesBtn: "Stop",
   quizHeading: "Practice Quiz",
   quizSubheading:
     "Score 60% or higher to unlock your free digital certificate.",
@@ -617,15 +631,22 @@ const ROMAN_COPY: UiCopy = {
   stepLabel: "Step",
   generatingBoardMsg: "Step-by-step visual blackboard tayyar ho raha hai...",
   closeBoardBtn: "Board Band Karein",
-  offlineNotesHeading: "Aasaan Sabaq Notes",
+  offlineNotesHeading: "Qadam-ba-Qadam Aasaan Sabaq Notes",
   saveOfflineBtn: "Save Full Lesson Offline",
   savedOfflineBtn: "Poora Sabaq Offline Save Hai",
   removeOfflineBtn: "Offline Copy Hatayein",
   keyTakeaways: "Yaad Rakhne Wali Ahem Baatein",
+  stepGuideHeading: "Qadam-ba-Qadam Aasaan Sabaq (Step-by-Step)",
   workedExample: "Aasaan Misal",
+  practicalHandsOnHeading: "Practical Hands-On Mashq aur Pro Tips",
+  practicalExerciseLabel: "Rozmarra Amli Mashq (Practical Exercise)",
+  practicalProTipsLabel: "Ustaad ki Pro Tips",
+  conceptMapLabel: "Tasawwurati Khaka (Concept Map)",
   explainToMeBtn: "Samajh Nahi Aaya? AI se Poochein",
-  readNotesAloudBtn: "Bol Kar Sunayein",
-  stopReadingNotesBtn: "Awaaz Rokein",
+  readNotesAloudBtn: "Bol Kar Sunayein (Read Aloud)",
+  pauseReadingNotesBtn: "Rokein",
+  resumeReadingNotesBtn: "Dobara Chalayein",
+  stopReadingNotesBtn: "Band Karein",
   quizHeading: "Practice Quiz",
   quizSubheading:
     "Muft digital certificate hasil karne ke liye kam az kam 60% marks lein.",
@@ -901,15 +922,22 @@ const UR_COPY: UiCopy = {
   stepLabel: "مرحلہ",
   generatingBoardMsg: "مرحلہ وار بصری بلیک بورڈ تیار ہو رہا ہے...",
   closeBoardBtn: "بورڈ بند کریں",
-  offlineNotesHeading: "آسان سبق نوٹس",
+  offlineNotesHeading: "مرحلہ وار آسان سبق نوٹس",
   saveOfflineBtn: "پورا سبق آف لائن محفوظ کریں",
   savedOfflineBtn: "پورا سبق آف لائن محفوظ ہے",
   removeOfflineBtn: "آف لائن کاپی ہٹائیں",
   keyTakeaways: "یاد رکھنے کے اہم نکات",
+  stepGuideHeading: "مرحلہ وار آسان سبق (Step-by-Step)",
   workedExample: "آسان مثال",
+  practicalHandsOnHeading: "عملی مشق اور پروفیشنل ٹپس (Practical Section)",
+  practicalExerciseLabel: "حقیقی عملی مشق (Practical Exercise)",
+  practicalProTipsLabel: "اہم پرو ٹپس (Pro Tips)",
+  conceptMapLabel: "تصوراتی خاکہ (Concept Map)",
   explainToMeBtn: "سمجھ نہیں آیا؟ اے آئی سے پوچھیں",
-  readNotesAloudBtn: "بول کر سنیں",
-  stopReadingNotesBtn: "آواز روکیں",
+  readNotesAloudBtn: "بول کر سنیں (Read Aloud)",
+  pauseReadingNotesBtn: "وقفہ",
+  resumeReadingNotesBtn: "جاری رکھیں",
+  stopReadingNotesBtn: "بند کریں",
   quizHeading: "مشقی کوئز",
   quizSubheading:
     "مفت ڈیجیٹل سرٹیفکیٹ حاصل کرنے کے لیے کم از کم 60 فیصد نمبر حاصل کریں۔",
@@ -1145,6 +1173,16 @@ const HI_COPY: UiCopy = {
   textbookMoralThemeLabel: "नैतिक शिक्षा और मुख्य भाव",
   boardQuickCheckLabel: "इंटरैक्टिव बोर्ड अभ्यास",
   translatingLessonMsg: "पाठ को हिन्दी में अनुवाद किया जा रहा है...",
+  offlineNotesHeading: "चरण-दर-चरण आसान पाठ नोट्स",
+  stepGuideHeading: "चरण-दर-चरण अध्ययन (Step-by-Step)",
+  practicalHandsOnHeading: "व्यावहारिक अभ्यास और प्रो टिप्स",
+  practicalExerciseLabel: "व्यावहारिक अभ्यास (Practical Exercise)",
+  practicalProTipsLabel: "प्रो टिप्स (Pro Tips)",
+  conceptMapLabel: "कॉन्सेप्ट मैप",
+  readNotesAloudBtn: "सुनें (Read Aloud)",
+  pauseReadingNotesBtn: "रोकें",
+  resumeReadingNotesBtn: "जारी रखें",
+  stopReadingNotesBtn: "बंद करें",
 };
 
 const PA_COPY: UiCopy = {
@@ -1224,6 +1262,16 @@ const AR_COPY: UiCopy = {
   textbookMoralThemeLabel: "الدرس الأخلاقي والفكرة الرئيسية",
   boardQuickCheckLabel: "تمرين تفاعلي على السبورة",
   translatingLessonMsg: "جارٍ ترجمة الدرس إلى العربية...",
+  offlineNotesHeading: "ملاحظات الدرس السهلة خطوة بخطوة",
+  stepGuideHeading: "دليل الدرس خطوة بخطوة",
+  practicalHandsOnHeading: "التمرين العملي ونصائح مهمة",
+  practicalExerciseLabel: "تمرين عملي تطبيقي",
+  practicalProTipsLabel: "نصائح احترافية",
+  conceptMapLabel: "خريطة المفاهيم",
+  readNotesAloudBtn: "استمع للدرس",
+  pauseReadingNotesBtn: "إيقاف مؤقت",
+  resumeReadingNotesBtn: "استئناف",
+  stopReadingNotesBtn: "إيقاف",
 };
 
 export const UI_COPY: Record<string, UiCopy> = {

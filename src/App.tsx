@@ -45,6 +45,7 @@ import {
   TranslatedLessonBundle,
 } from "./utils/storage";
 import { getText } from "./utils/localize";
+import { detectSearchQueryLanguage } from "./utils/languageDetector";
 import { getLessonBlackboardSlides } from "./utils/blackboardBuilder";
 import { buildCourseFromBookContent } from "./utils/bookParser";
 import {
@@ -150,6 +151,12 @@ function mapPayloadModulesToLessons(
         keyPoints: Array.isArray(les.keyPoints) ? les.keyPoints : [],
         exampleTitle: les.exampleTitle || "Example",
         exampleBody: les.exampleBody || "",
+        proTips: Array.isArray(les.proTips)
+          ? les.proTips
+              .slice(0, 4)
+              .map((tip) => sanitizeTutorOutput(String(tip), 220))
+              .filter(Boolean)
+          : undefined,
       };
 
       const safeSlides: BlackboardSlide[] = Array.isArray(les.blackboardSlides)
@@ -316,18 +323,26 @@ export default function App() {
     topic: string,
     level: EducationLevel
   ) => {
-    const copy = getUiCopy(language);
     const cleanTopic = sanitizeTextInput(topic, 140);
     if (!cleanTopic) {
-      setGenerationError(copy.unsafeInputWarning);
+      setGenerationError(getUiCopy(language).unsafeInputWarning);
       return;
+    }
+
+    const detectedLang = detectSearchQueryLanguage(cleanTopic, language);
+    const activeLang = detectedLang || language;
+    const activeLangMeta = getWorldLanguage(activeLang);
+    const copy = getUiCopy(activeLang);
+
+    if (activeLang !== language) {
+      setLanguage(activeLang);
     }
 
     const cleanNormalized = cleanTopic.toLowerCase();
     const cachedMatch = generatedCourses.find((c) => {
-      const titleCandidate = `${c.title.en} ${getText(c.title, language)}`.toLowerCase();
+      const titleCandidate = `${c.title.en} ${getText(c.title, activeLang)}`.toLowerCase();
       return (
-        c.generatedLanguageCode === language &&
+        c.generatedLanguageCode === activeLang &&
         titleCandidate.includes(cleanNormalized) &&
         c.lessons.length > 0
       );
@@ -350,9 +365,9 @@ export default function App() {
       const result = await generateCourseClient({
         topic: cleanTopic,
         educationLevel: level,
-        language,
-        languageName: langMeta.name,
-        nativeLanguageName: langMeta.nativeName,
+        language: activeLang,
+        languageName: activeLangMeta.name,
+        nativeLanguageName: activeLangMeta.nativeName,
         fallbackError: copy.apiNetworkFriendlyError,
       });
 
@@ -378,7 +393,7 @@ export default function App() {
         raw,
         courseId,
         cleanTopic,
-        language
+        activeLang
       );
 
       if (lessons.length === 0) {
@@ -404,7 +419,7 @@ export default function App() {
         )
           return "school";
         if (
-          /\b(repairing|parlor|mehndi|silai|cooking|baking|stitching|vocational)\b/i.test(
+          /(repairing|parlor|parlour|makeup|bridal|dulhan|mehndi|silai|cooking|baking|stitching|vocational|پارلر|مہندی|سلائی)/i.test(
             inputTopic
           )
         )
@@ -427,10 +442,10 @@ export default function App() {
         categoryId: mappedCategory,
         educationLevel: resolvedLevel,
         isAiGenerated: true,
-        generatedLanguageCode: language,
-        subjectTag: makeLocalizedField(raw.subjectTag || "Course", language),
-        title: makeLocalizedField(raw.courseTitle || cleanTopic, language),
-        description: makeLocalizedField(raw.description || "", language),
+        generatedLanguageCode: activeLang,
+        subjectTag: makeLocalizedField(raw.subjectTag || "Course", activeLang),
+        title: makeLocalizedField(raw.courseTitle || cleanTopic, activeLang),
+        description: makeLocalizedField(raw.description || "", activeLang),
         syllabusOutline:
           safeOutline && safeOutline.length > 0 ? safeOutline : undefined,
         lessons,
