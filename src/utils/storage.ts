@@ -26,8 +26,23 @@ const KEYS = {
   CUSTOM_LANG_PACKS: "taleempocket_custom_lang_packs_v1",
   LANG_PROGRESS: "taleempocket_lang_progress_v1",
   UPLOADED_BOOKS: "taleempocket_uploaded_books_v1",
-  TEXTBOOK_CACHE: "taleempocket_textbook_cache_v1",
+  TEXTBOOK_CACHE: "taleempocket_textbook_cache_v2",
 };
+
+function getSafeLocalStorage(): Storage | null {
+  try {
+    if (
+      typeof window !== "undefined" &&
+      typeof window.localStorage !== "undefined" &&
+      window.localStorage !== null
+    ) {
+      return window.localStorage;
+    }
+  } catch {
+    // ignore storage access errors in private mode or SSR
+  }
+  return null;
+}
 
 const VALID_LEVELS = new Set<LanguageProficiencyLevel>([
   "beginner",
@@ -47,7 +62,7 @@ function safeParseJson<T>(raw: string | null): T | null {
 
 export function loadLanguage(): Language {
   try {
-    const val = localStorage.getItem(KEYS.LANGUAGE);
+    const val = getSafeLocalStorage()?.getItem(KEYS.LANGUAGE);
     if (val && typeof val === "string" && /^[a-z]{2,10}$/i.test(val.trim())) {
       return val.trim();
     }
@@ -61,7 +76,7 @@ export function saveLanguage(lang: Language): void {
   try {
     const clean = sanitizeTextInput(lang, 10);
     if (clean) {
-      localStorage.setItem(KEYS.LANGUAGE, clean);
+      getSafeLocalStorage()?.setItem(KEYS.LANGUAGE, clean);
     }
   } catch {
     // ignore
@@ -71,7 +86,7 @@ export function saveLanguage(lang: Language): void {
 export function loadOfflineNotes(): OfflineSavedLesson[] {
   try {
     const parsed = safeParseJson<unknown[]>(
-      localStorage.getItem(KEYS.OFFLINE_NOTES)
+      getSafeLocalStorage()?.getItem(KEYS.OFFLINE_NOTES) ?? null
     );
     if (!Array.isArray(parsed)) return [];
     return parsed
@@ -90,6 +105,9 @@ export function loadOfflineNotes(): OfflineSavedLesson[] {
         lessonId: sanitizeTextInput(item.lessonId, 100),
         courseId: sanitizeTextInput(item.courseId, 100),
         savedAt: sanitizeTextInput(item.savedAt || "", 40),
+        generatedLanguageCode: item.generatedLanguageCode
+          ? sanitizeTextInput(item.generatedLanguageCode, 16)
+          : undefined,
         lesson: {
           ...item.lesson,
           youtubeId: sanitizeYouTubeId(item.lesson.youtubeId) ?? undefined,
@@ -105,7 +123,7 @@ export function loadOfflineNotes(): OfflineSavedLesson[] {
 
 export function saveOfflineNotes(notes: OfflineSavedLesson[]): void {
   try {
-    localStorage.setItem(
+    getSafeLocalStorage()?.setItem(
       KEYS.OFFLINE_NOTES,
       JSON.stringify(notes.slice(0, 30))
     );
@@ -117,7 +135,7 @@ export function saveOfflineNotes(notes: OfflineSavedLesson[]): void {
 export function loadGeneratedCourses(): Course[] {
   try {
     const parsed = safeParseJson<unknown[]>(
-      localStorage.getItem(KEYS.GENERATED_COURSES)
+      getSafeLocalStorage()?.getItem(KEYS.GENERATED_COURSES) ?? null
     );
     if (!Array.isArray(parsed)) return [];
     return parsed
@@ -152,7 +170,7 @@ export function loadGeneratedCourses(): Course[] {
 
 export function saveGeneratedCourses(courses: Course[]): void {
   try {
-    localStorage.setItem(
+    getSafeLocalStorage()?.setItem(
       KEYS.GENERATED_COURSES,
       JSON.stringify(courses.slice(0, 15))
     );
@@ -164,7 +182,7 @@ export function saveGeneratedCourses(courses: Course[]): void {
 export function loadQuizScores(): Record<string, number> {
   try {
     const parsed = safeParseJson<Record<string, unknown>>(
-      localStorage.getItem(KEYS.QUIZ_SCORES)
+      getSafeLocalStorage()?.getItem(KEYS.QUIZ_SCORES) ?? null
     );
     if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
       return {};
@@ -194,7 +212,7 @@ export function saveQuizScore(
   const prev = current[safeId] ?? 0;
   const updated = { ...current, [safeId]: Math.max(prev, clamped) };
   try {
-    localStorage.setItem(KEYS.QUIZ_SCORES, JSON.stringify(updated));
+    getSafeLocalStorage()?.setItem(KEYS.QUIZ_SCORES, JSON.stringify(updated));
   } catch {
     // ignore
   }
@@ -204,7 +222,7 @@ export function saveQuizScore(
 export function loadCertificates(): CertificateRecord[] {
   try {
     const parsed = safeParseJson<unknown[]>(
-      localStorage.getItem(KEYS.CERTIFICATES)
+      getSafeLocalStorage()?.getItem(KEYS.CERTIFICATES) ?? null
     );
     if (!Array.isArray(parsed)) return [];
     return parsed
@@ -242,7 +260,7 @@ export function loadCertificates(): CertificateRecord[] {
 
 export function saveCertificates(certs: CertificateRecord[]): void {
   try {
-    localStorage.setItem(
+    getSafeLocalStorage()?.setItem(
       KEYS.CERTIFICATES,
       JSON.stringify(certs.slice(0, 50))
     );
@@ -254,7 +272,7 @@ export function saveCertificates(certs: CertificateRecord[]): void {
 export function loadTutorHistory(): TutorMessage[] {
   try {
     const parsed = safeParseJson<unknown[]>(
-      localStorage.getItem(KEYS.TUTOR_HISTORY)
+      getSafeLocalStorage()?.getItem(KEYS.TUTOR_HISTORY) ?? null
     );
     if (!Array.isArray(parsed)) return [];
     return parsed
@@ -280,7 +298,7 @@ export function loadTutorHistory(): TutorMessage[] {
 
 export function saveTutorHistory(messages: TutorMessage[]): void {
   try {
-    localStorage.setItem(
+    getSafeLocalStorage()?.setItem(
       KEYS.TUTOR_HISTORY,
       JSON.stringify(messages.slice(-20))
     );
@@ -291,12 +309,14 @@ export function saveTutorHistory(messages: TutorMessage[]): void {
 
 export function getOfflineStorageKb(): number {
   try {
-    const notesRaw = localStorage.getItem(KEYS.OFFLINE_NOTES) ?? "";
-    const certsRaw = localStorage.getItem(KEYS.CERTIFICATES) ?? "";
-    const customRaw = localStorage.getItem(KEYS.GENERATED_COURSES) ?? "";
-    const langRaw = localStorage.getItem(KEYS.CUSTOM_LANG_PACKS) ?? "";
-    const booksRaw = localStorage.getItem(KEYS.UPLOADED_BOOKS) ?? "";
-    const textbookRaw = localStorage.getItem(KEYS.TEXTBOOK_CACHE) ?? "";
+    const storage = getSafeLocalStorage();
+    if (!storage) return 0;
+    const notesRaw = storage.getItem(KEYS.OFFLINE_NOTES) ?? "";
+    const certsRaw = storage.getItem(KEYS.CERTIFICATES) ?? "";
+    const customRaw = storage.getItem(KEYS.GENERATED_COURSES) ?? "";
+    const langRaw = storage.getItem(KEYS.CUSTOM_LANG_PACKS) ?? "";
+    const booksRaw = storage.getItem(KEYS.UPLOADED_BOOKS) ?? "";
+    const textbookRaw = storage.getItem(KEYS.TEXTBOOK_CACHE) ?? "";
     const bytes =
       (notesRaw.length +
         certsRaw.length +
@@ -314,7 +334,7 @@ export function getOfflineStorageKb(): number {
 export function loadUploadedBooks(): UploadedBookRecord[] {
   try {
     const parsed = safeParseJson<unknown[]>(
-      localStorage.getItem(KEYS.UPLOADED_BOOKS)
+      getSafeLocalStorage()?.getItem(KEYS.UPLOADED_BOOKS) ?? null
     );
     if (!Array.isArray(parsed)) return [];
     return parsed
@@ -346,7 +366,7 @@ export function loadUploadedBooks(): UploadedBookRecord[] {
 
 export function saveUploadedBooks(books: UploadedBookRecord[]): void {
   try {
-    localStorage.setItem(
+    getSafeLocalStorage()?.setItem(
       KEYS.UPLOADED_BOOKS,
       JSON.stringify(books.slice(0, 8))
     );
@@ -358,7 +378,7 @@ export function saveUploadedBooks(books: UploadedBookRecord[]): void {
 export function loadCustomLanguagePacks(): LanguageLearningPack[] {
   try {
     const parsed = safeParseJson<unknown[]>(
-      localStorage.getItem(KEYS.CUSTOM_LANG_PACKS)
+      getSafeLocalStorage()?.getItem(KEYS.CUSTOM_LANG_PACKS) ?? null
     );
     if (!Array.isArray(parsed)) return [];
     return parsed
@@ -378,7 +398,7 @@ export function loadCustomLanguagePacks(): LanguageLearningPack[] {
 
 export function saveCustomLanguagePacks(packs: LanguageLearningPack[]): void {
   try {
-    localStorage.setItem(
+    getSafeLocalStorage()?.setItem(
       KEYS.CUSTOM_LANG_PACKS,
       JSON.stringify(packs.slice(0, 20))
     );
@@ -393,7 +413,7 @@ export function loadLanguageProgress(): Record<
 > {
   try {
     const parsed = safeParseJson<Record<string, unknown>>(
-      localStorage.getItem(KEYS.LANG_PROGRESS)
+      getSafeLocalStorage()?.getItem(KEYS.LANG_PROGRESS) ?? null
     );
     if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
       return {};
@@ -424,7 +444,7 @@ export function saveLanguageLevelCompleted(
   const next = prev.includes(level) ? prev : [...prev, level];
   const updated = { ...current, [safeCode]: next };
   try {
-    localStorage.setItem(KEYS.LANG_PROGRESS, JSON.stringify(updated));
+    getSafeLocalStorage()?.setItem(KEYS.LANG_PROGRESS, JSON.stringify(updated));
   } catch {
     // ignore
   }
@@ -446,7 +466,7 @@ export function loadCachedTextbookChapter(
     if (!safeId || !safeLang) return null;
     const cacheKey = `${safeId}::${safeLang}`;
     const parsed = safeParseJson<CachedTextbookEntry[]>(
-      localStorage.getItem(KEYS.TEXTBOOK_CACHE)
+      getSafeLocalStorage()?.getItem(KEYS.TEXTBOOK_CACHE) ?? null
     );
     if (!Array.isArray(parsed)) return null;
     const match = parsed.find(
@@ -473,8 +493,10 @@ export function saveCachedTextbookChapter(
     const safeLang = sanitizeTextInput(language, 16);
     if (!safeId || !safeLang) return;
     const cacheKey = `${safeId}::${safeLang}`;
+    const storage = getSafeLocalStorage();
+    if (!storage) return;
     const existing = safeParseJson<CachedTextbookEntry[]>(
-      localStorage.getItem(KEYS.TEXTBOOK_CACHE)
+      storage.getItem(KEYS.TEXTBOOK_CACHE)
     );
     const list = Array.isArray(existing)
       ? existing.filter(
@@ -489,7 +511,7 @@ export function saveCachedTextbookChapter(
       { cacheKey, chapter },
       ...list,
     ].slice(0, 12);
-    localStorage.setItem(KEYS.TEXTBOOK_CACHE, JSON.stringify(updated));
+    storage.setItem(KEYS.TEXTBOOK_CACHE, JSON.stringify(updated));
   } catch {
     // ignore storage quota errors on low-RAM phones
   }
@@ -517,7 +539,7 @@ interface CachedTranslationEntry {
   bundle: TranslatedLessonBundle;
 }
 
-const TRANSLATION_CACHE_KEY = "taleempocket_lesson_translations_v1";
+const TRANSLATION_CACHE_KEY = "taleempocket_lesson_translations_v2";
 
 export function loadCachedLessonTranslation(
   lessonId: string,
@@ -529,7 +551,7 @@ export function loadCachedLessonTranslation(
     if (!safeId || !safeLang) return null;
     const cacheKey = `${safeId}::${safeLang}`;
     const parsed = safeParseJson<CachedTranslationEntry[]>(
-      localStorage.getItem(TRANSLATION_CACHE_KEY)
+      getSafeLocalStorage()?.getItem(TRANSLATION_CACHE_KEY) ?? null
     );
     if (!Array.isArray(parsed)) return null;
     const match = parsed.find(
@@ -556,8 +578,10 @@ export function saveCachedLessonTranslation(
     const safeLang = sanitizeTextInput(language, 16);
     if (!safeId || !safeLang) return;
     const cacheKey = `${safeId}::${safeLang}`;
+    const storage = getSafeLocalStorage();
+    if (!storage) return;
     const existing = safeParseJson<CachedTranslationEntry[]>(
-      localStorage.getItem(TRANSLATION_CACHE_KEY)
+      storage.getItem(TRANSLATION_CACHE_KEY)
     );
     const list = Array.isArray(existing)
       ? existing.filter(
@@ -572,7 +596,7 @@ export function saveCachedLessonTranslation(
       { cacheKey, bundle },
       ...list,
     ].slice(0, 10);
-    localStorage.setItem(TRANSLATION_CACHE_KEY, JSON.stringify(updated));
+    storage.setItem(TRANSLATION_CACHE_KEY, JSON.stringify(updated));
   } catch {
     // ignore storage quota errors
   }

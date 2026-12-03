@@ -177,7 +177,11 @@ export function HomeView({
 
   useEffect(() => {
     return () => {
-      recognitionRef.current?.stop();
+      try {
+        recognitionRef.current?.stop();
+      } catch {
+        // ignore cleanup stop errors
+      }
     };
   }, []);
 
@@ -185,8 +189,17 @@ export function HomeView({
     if (isGeneratingCourse) return;
 
     if (isListeningVoice) {
-      recognitionRef.current?.stop();
+      try {
+        recognitionRef.current?.stop();
+      } catch {
+        // ignore stop errors
+      }
       setIsListeningVoice(false);
+      return;
+    }
+
+    if (typeof window === "undefined") {
+      setInputWarning(copy.tutorVoiceUnsupported);
       return;
     }
 
@@ -663,11 +676,13 @@ export function HomeView({
                 onClick={() => {
                   const nextOpen = !isBookUploaderOpen;
                   setIsBookUploaderOpen(nextOpen);
-                  if (nextOpen) {
+                  if (nextOpen && typeof window !== "undefined") {
                     window.setTimeout(() => {
-                      document
-                        .getElementById("govt-syllabus-section")
-                        ?.scrollIntoView({ behavior: "smooth" });
+                      if (typeof document !== "undefined") {
+                        document
+                          .getElementById("govt-syllabus-section")
+                          ?.scrollIntoView({ behavior: "smooth" });
+                      }
                     }, 60);
                   }
                 }}

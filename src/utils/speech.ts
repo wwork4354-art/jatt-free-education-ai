@@ -2,33 +2,57 @@ let activeCancelToken = 0;
 let cachedVoices: SpeechSynthesisVoice[] = [];
 let listenersBound = false;
 
+export function isSpeechSynthesisSupported(): boolean {
+  try {
+    return (
+      typeof window !== "undefined" &&
+      "speechSynthesis" in window &&
+      Boolean(window.speechSynthesis) &&
+      typeof SpeechSynthesisUtterance !== "undefined"
+    );
+  } catch {
+    return false;
+  }
+}
+
 function getAvailableVoices(): SpeechSynthesisVoice[] {
-  if (typeof window === "undefined" || !("speechSynthesis" in window)) {
+  if (!isSpeechSynthesisSupported()) {
     return [];
   }
+  const synth = window.speechSynthesis;
   if (!listenersBound) {
     listenersBound = true;
     try {
-      window.speechSynthesis.addEventListener?.("voiceschanged", () => {
-        const loaded = window.speechSynthesis.getVoices();
-        if (loaded.length > 0) cachedVoices = loaded;
+      synth.addEventListener?.("voiceschanged", () => {
+        try {
+          const loaded = synth.getVoices?.() ?? [];
+          if (loaded.length > 0) cachedVoices = loaded;
+        } catch {
+          // ignore voice reload errors
+        }
       });
     } catch {
       // ignore older browsers without addEventListener on speechSynthesis
     }
   }
-  const live = window.speechSynthesis.getVoices();
-  if (live.length > 0) {
-    cachedVoices = live;
+  try {
+    const live = synth.getVoices?.() ?? [];
+    if (live.length > 0) {
+      cachedVoices = live;
+    }
+  } catch {
+    // ignore getVoices errors
   }
   return cachedVoices;
 }
 
 export function stopSpeaking(): void {
   activeCancelToken++;
-  if (typeof window !== "undefined" && "speechSynthesis" in window) {
+  if (isSpeechSynthesisSupported()) {
     try {
-      window.speechSynthesis.cancel();
+      if (typeof window.speechSynthesis.cancel === "function") {
+        window.speechSynthesis.cancel();
+      }
     } catch {
       // ignore browser cancel errors
     }
@@ -36,10 +60,12 @@ export function stopSpeaking(): void {
 }
 
 export function pauseSpeaking(): boolean {
-  if (typeof window !== "undefined" && "speechSynthesis" in window) {
+  if (isSpeechSynthesisSupported()) {
     try {
-      window.speechSynthesis.pause();
-      return true;
+      if (typeof window.speechSynthesis.pause === "function") {
+        window.speechSynthesis.pause();
+        return true;
+      }
     } catch {
       return false;
     }
@@ -48,10 +74,12 @@ export function pauseSpeaking(): boolean {
 }
 
 export function resumeSpeaking(): boolean {
-  if (typeof window !== "undefined" && "speechSynthesis" in window) {
+  if (isSpeechSynthesisSupported()) {
     try {
-      window.speechSynthesis.resume();
-      return true;
+      if (typeof window.speechSynthesis.resume === "function") {
+        window.speechSynthesis.resume();
+        return true;
+      }
     } catch {
       return false;
     }
@@ -156,7 +184,7 @@ export function speakText(
   rate = 0.95,
   fallbackSpeechCode?: string
 ): boolean {
-  if (typeof window === "undefined" || !("speechSynthesis" in window)) {
+  if (!isSpeechSynthesisSupported()) {
     return false;
   }
 
@@ -166,7 +194,9 @@ export function speakText(
   activeCancelToken++;
   const myToken = activeCancelToken;
   try {
-    window.speechSynthesis.cancel();
+    if (typeof window.speechSynthesis.cancel === "function") {
+      window.speechSynthesis.cancel();
+    }
   } catch {
     // ignore cancel errors
   }
@@ -174,47 +204,55 @@ export function speakText(
   let index = 0;
 
   const speakNext = () => {
-    if (myToken !== activeCancelToken) return;
+    if (myToken !== activeCancelToken || !isSpeechSynthesisSupported()) return;
     if (index >= chunks.length) {
       onEnd?.();
       return;
     }
 
-    const voices = getAvailableVoices();
-    const { voice: selectedVoice, lang: resolvedLang } = resolveVoiceAndLang(
-      voices,
-      speechCode,
-      fallbackSpeechCode
-    );
+    try {
+      const voices = getAvailableVoices();
+      const { voice: selectedVoice, lang: resolvedLang } = resolveVoiceAndLang(
+        voices,
+        speechCode,
+        fallbackSpeechCode
+      );
 
-    const utterance = new SpeechSynthesisUtterance(chunks[index]);
-    utterance.lang = resolvedLang;
-    utterance.rate = Math.max(0.6, Math.min(1.6, rate));
-    if (selectedVoice) {
-      utterance.voice = selectedVoice;
-    }
-
-    utterance.onend = () => {
-      if (myToken !== activeCancelToken) return;
-      index += 1;
-      speakNext();
-    };
-    utterance.onerror = (ev) => {
-      if (myToken !== activeCancelToken) return;
-      if (ev.error === "canceled" || ev.error === "interrupted") {
-        onEnd?.();
-        return;
+      const utterance = new SpeechSynthesisUtterance(chunks[index]);
+      utterance.lang = resolvedLang;
+      utterance.rate = Math.max(0.6, Math.min(1.6, rate));
+      if (selectedVoice) {
+        utterance.voice = selectedVoice;
       }
-      // Try next chunk gracefully if one utterance fails
-      index += 1;
-      if (index < chunks.length) {
+
+      utterance.onend = () => {
+        if (myToken !== activeCancelToken) return;
+        index += 1;
         speakNext();
+      };
+      utterance.onerror = (ev) => {
+        if (myToken !== activeCancelToken) return;
+        if (ev.error === "canceled" || ev.error === "interrupted") {
+          onEnd?.();
+          return;
+        }
+        // Try next chunk gracefully if one utterance fails
+        index += 1;
+        if (index < chunks.length) {
+          speakNext();
+        } else {
+          onEnd?.();
+        }
+      };
+
+      if (typeof window.speechSynthesis.speak === "function") {
+        window.speechSynthesis.speak(utterance);
       } else {
         onEnd?.();
       }
-    };
-
-    window.speechSynthesis.speak(utterance);
+    } catch {
+      onEnd?.();
+    }
   };
 
   speakNext();
@@ -236,7 +274,7 @@ export function speakBilingualSegments(
   onEnd?: () => void,
   rate = 0.95
 ): boolean {
-  if (typeof window === "undefined" || !("speechSynthesis" in window)) {
+  if (!isSpeechSynthesisSupported()) {
     return false;
   }
 
@@ -262,7 +300,9 @@ export function speakBilingualSegments(
   activeCancelToken++;
   const myToken = activeCancelToken;
   try {
-    window.speechSynthesis.cancel();
+    if (typeof window.speechSynthesis.cancel === "function") {
+      window.speechSynthesis.cancel();
+    }
   } catch {
     // ignore cancel errors
   }
@@ -271,47 +311,55 @@ export function speakBilingualSegments(
   let index = 0;
 
   const speakNext = () => {
-    if (myToken !== activeCancelToken) return;
+    if (myToken !== activeCancelToken || !isSpeechSynthesisSupported()) return;
     if (index >= queue.length) {
       onEnd?.();
       return;
     }
 
-    const item = queue[index];
-    const voices = getAvailableVoices();
-    const { voice: selectedVoice, lang: resolvedLang } = resolveVoiceAndLang(
-      voices,
-      item.speechCode,
-      item.fallbackSpeechCode
-    );
+    try {
+      const item = queue[index];
+      const voices = getAvailableVoices();
+      const { voice: selectedVoice, lang: resolvedLang } = resolveVoiceAndLang(
+        voices,
+        item.speechCode,
+        item.fallbackSpeechCode
+      );
 
-    const utterance = new SpeechSynthesisUtterance(item.text);
-    utterance.lang = resolvedLang;
-    utterance.rate = clampedRate;
-    if (selectedVoice) {
-      utterance.voice = selectedVoice;
-    }
-
-    utterance.onend = () => {
-      if (myToken !== activeCancelToken) return;
-      index += 1;
-      speakNext();
-    };
-    utterance.onerror = (ev) => {
-      if (myToken !== activeCancelToken) return;
-      if (ev.error === "canceled" || ev.error === "interrupted") {
-        onEnd?.();
-        return;
+      const utterance = new SpeechSynthesisUtterance(item.text);
+      utterance.lang = resolvedLang;
+      utterance.rate = clampedRate;
+      if (selectedVoice) {
+        utterance.voice = selectedVoice;
       }
-      index += 1;
-      if (index < queue.length) {
+
+      utterance.onend = () => {
+        if (myToken !== activeCancelToken) return;
+        index += 1;
         speakNext();
+      };
+      utterance.onerror = (ev) => {
+        if (myToken !== activeCancelToken) return;
+        if (ev.error === "canceled" || ev.error === "interrupted") {
+          onEnd?.();
+          return;
+        }
+        index += 1;
+        if (index < queue.length) {
+          speakNext();
+        } else {
+          onEnd?.();
+        }
+      };
+
+      if (typeof window.speechSynthesis.speak === "function") {
+        window.speechSynthesis.speak(utterance);
       } else {
         onEnd?.();
       }
-    };
-
-    window.speechSynthesis.speak(utterance);
+    } catch {
+      onEnd?.();
+    }
   };
 
   speakNext();

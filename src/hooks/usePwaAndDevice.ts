@@ -20,14 +20,17 @@ export function usePWAInstall() {
   const [isIOS, setIsIOS] = useState(false);
 
   useEffect(() => {
+    if (typeof window === "undefined") return;
+
     const checkStandalone = () =>
-      window.matchMedia("(display-mode: standalone)").matches ||
-      (window.navigator as unknown as { standalone?: boolean }).standalone ===
+      (typeof window.matchMedia === "function" &&
+        window.matchMedia("(display-mode: standalone)").matches) ||
+      (window.navigator as unknown as { standalone?: boolean })?.standalone ===
         true;
 
     setIsInstalled(checkStandalone());
 
-    const userAgent = window.navigator.userAgent.toLowerCase();
+    const userAgent = (window.navigator?.userAgent ?? "").toLowerCase();
     setIsIOS(/iphone|ipad|ipod/.test(userAgent));
 
     const existing = (window as DeferredPwaWindow).__deferredPwaPrompt;
@@ -53,13 +56,16 @@ export function usePWAInstall() {
       (window as DeferredPwaWindow).__deferredPwaPrompt = null;
     };
 
-    const mediaQuery = window.matchMedia("(display-mode: standalone)");
+    const mediaQuery =
+      typeof window.matchMedia === "function"
+        ? window.matchMedia("(display-mode: standalone)")
+        : null;
     const handleDisplayChange = () => setIsInstalled(checkStandalone());
 
     window.addEventListener("beforeinstallprompt", handleBeforeInstallPrompt);
     window.addEventListener("pwa-prompt-captured", handleCaptured);
     window.addEventListener("appinstalled", handleAppInstalled);
-    mediaQuery.addEventListener?.("change", handleDisplayChange);
+    mediaQuery?.addEventListener?.("change", handleDisplayChange);
 
     return () => {
       window.removeEventListener(
@@ -68,11 +74,12 @@ export function usePWAInstall() {
       );
       window.removeEventListener("pwa-prompt-captured", handleCaptured);
       window.removeEventListener("appinstalled", handleAppInstalled);
-      mediaQuery.removeEventListener?.("change", handleDisplayChange);
+      mediaQuery?.removeEventListener?.("change", handleDisplayChange);
     };
   }, []);
 
   const install = async () => {
+    if (typeof window === "undefined") return false;
     const promptEvt =
       deferredPrompt ?? (window as DeferredPwaWindow).__deferredPwaPrompt;
     if (!promptEvt) return false;
@@ -105,6 +112,7 @@ export function useOnlineStatus() {
   );
 
   useEffect(() => {
+    if (typeof window === "undefined") return;
     const handleOnline = () => setIsOnline(true);
     const handleOffline = () => setIsOnline(false);
 

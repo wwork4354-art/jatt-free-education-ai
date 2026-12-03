@@ -59,12 +59,28 @@ export function sanitizeCreatorExternalUrl(raw: string): string {
   }
 }
 
+function getSafeStorage(): Storage | null {
+  try {
+    if (
+      typeof window !== "undefined" &&
+      typeof window.localStorage !== "undefined" &&
+      window.localStorage !== null
+    ) {
+      return window.localStorage;
+    }
+  } catch {
+    // ignore restricted storage access
+  }
+  return null;
+}
+
 export function loadCreatorApps(copy: CreatorCopy): CreatorAppCard[] {
   const defaults = getDefaultCreatorApps(copy);
   const defaultsById = new Map(defaults.map((d) => [d.id, d]));
 
   try {
-    const raw = localStorage.getItem(CREATOR_APPS_STORAGE_KEY);
+    const storage = getSafeStorage();
+    const raw = storage?.getItem(CREATOR_APPS_STORAGE_KEY);
     if (!raw) return defaults;
     const parsed = JSON.parse(raw) as unknown;
     if (!Array.isArray(parsed) || parsed.length === 0) {
@@ -105,7 +121,8 @@ export function loadCreatorApps(copy: CreatorCopy): CreatorAppCard[] {
 
 export function saveCreatorApps(cards: CreatorAppCard[]): void {
   try {
-    localStorage.setItem(
+    const storage = getSafeStorage();
+    storage?.setItem(
       CREATOR_APPS_STORAGE_KEY,
       JSON.stringify(cards.slice(0, 10))
     );
@@ -116,7 +133,8 @@ export function saveCreatorApps(cards: CreatorAppCard[]): void {
 
 export function clearCreatorAppsStorage(): void {
   try {
-    localStorage.removeItem(CREATOR_APPS_STORAGE_KEY);
+    const storage = getSafeStorage();
+    storage?.removeItem(CREATOR_APPS_STORAGE_KEY);
   } catch {
     // ignore storage errors
   }

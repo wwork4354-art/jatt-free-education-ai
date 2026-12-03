@@ -79,6 +79,16 @@ const CertificatesView = lazy(() =>
   }))
 );
 
+function scrollToTopSafe(): void {
+  try {
+    if (typeof window !== "undefined" && typeof window.scrollTo === "function") {
+      window.scrollTo({ top: 0 });
+    }
+  } catch {
+    // ignore scroll errors in restricted environments
+  }
+}
+
 function makeLocalizedField(val: string, lang: Language): LocalizedText {
   if (lang === "ur") return { en: val, ur: val };
   if (lang === "roman") return { en: val, roman: val };
@@ -144,10 +154,7 @@ function mapPayloadModulesToLessons(
 
       const noteBlock: LessonNoteContent = {
         overview: les.overview || les.summary,
-        englishOverview:
-          lang !== "en" && les.englishOverview
-            ? sanitizeTutorOutput(les.englishOverview, 1200)
-            : undefined,
+        englishOverview: undefined,
         keyPoints: Array.isArray(les.keyPoints) ? les.keyPoints : [],
         exampleTitle: les.exampleTitle || "Example",
         exampleBody: les.exampleBody || "",
@@ -171,10 +178,7 @@ function mapPayloadModulesToLessons(
               s.visualType === "exercise"
                 ? s.visualType
                 : "steps",
-            englishLine:
-              lang !== "en" && s.englishLine
-                ? sanitizeTutorOutput(s.englishLine, 220)
-                : undefined,
+            englishLine: undefined,
             boardLines: Array.isArray(s.boardLines) ? s.boardLines : [],
             diagramNodes: Array.isArray(s.diagramNodes)
               ? s.diagramNodes
@@ -295,8 +299,10 @@ export default function App() {
 
   useEffect(() => {
     saveLanguage(language);
-    document.documentElement.lang = langMeta.code;
-    document.documentElement.dir = langMeta.isRtl ? "rtl" : "ltr";
+    if (typeof document !== "undefined" && document.documentElement) {
+      document.documentElement.lang = langMeta.code;
+      document.documentElement.dir = langMeta.isRtl ? "rtl" : "ltr";
+    }
   }, [language, langMeta.code, langMeta.isRtl]);
 
   const savedLessonIds = useMemo(
@@ -307,7 +313,7 @@ export default function App() {
   const handleTabChange = (tab: NavTab) => {
     setActiveTab(tab);
     setActiveCourseLesson(null);
-    window.scrollTo({ top: 0 });
+    scrollToTopSafe();
   };
 
   const handleOpenLesson = (
@@ -316,7 +322,7 @@ export default function App() {
     offlineReaderMode = false
   ) => {
     setActiveCourseLesson({ course, lesson, offlineReaderMode });
-    window.scrollTo({ top: 0 });
+    scrollToTopSafe();
   };
 
   const handleGenerateCourse = async (
@@ -665,6 +671,7 @@ export default function App() {
         courseId: course.id,
         categoryId: course.categoryId,
         savedAt: today,
+        generatedLanguageCode: course.generatedLanguageCode ?? language,
         courseTitle: mergeLocalizedText(
           course.title,
           activeTranslatedBundle?.courseTitle
@@ -691,6 +698,7 @@ export default function App() {
         id: item.courseId,
         categoryId: item.categoryId,
         educationLevel: "school",
+        generatedLanguageCode: item.generatedLanguageCode,
         subjectTag: item.courseTitle,
         title: item.courseTitle,
         description: item.lesson.summary,
@@ -927,7 +935,7 @@ export default function App() {
     setTutorContext(book.title);
     setActiveCourseLesson(null);
     setActiveTab("tutor");
-    window.scrollTo({ top: 0 });
+    scrollToTopSafe();
   };
 
   const handleDeleteBook = (bookId: string) => {
@@ -953,7 +961,7 @@ export default function App() {
     });
     setActiveCourseLesson(null);
     setActiveTab("tutor");
-    window.scrollTo({ top: 0 });
+    scrollToTopSafe();
   };
 
   return (
@@ -1019,7 +1027,7 @@ export default function App() {
               onViewCertificates={() => {
                 setActiveCourseLesson(null);
                 setActiveTab("certificates");
-                window.scrollTo({ top: 0 });
+                scrollToTopSafe();
               }}
             />
           ) : activeTab === "home" ? (

@@ -1,6 +1,5 @@
 import {
   Course,
-  Language,
   LocalizedText,
 } from "../types/education";
 

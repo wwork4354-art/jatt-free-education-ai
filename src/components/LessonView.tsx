@@ -10,6 +10,7 @@ import {
   ExternalLink,
   EyeOff,
   Hammer,
+  Image as ImageIcon,
   Languages,
   Lightbulb,
   Loader2,
@@ -32,7 +33,7 @@ import {
   TextbookChapter,
 } from "../types/education";
 import { CATEGORIES } from "../data/curriculum";
-import { getUiCopy } from "../data/translations";
+import { getUiCopy, UI_COPY } from "../data/translations";
 import { getWorldLanguage } from "../data/languages";
 import {
   getLessonNotes,
@@ -122,6 +123,37 @@ function buildSynthesizedProTips(
   ];
 }
 
+function splitPracticalActionSteps(body: string): string[] {
+  const clean = body.trim();
+  if (!clean) return [];
+
+  const lineParts = clean
+    .split(/\r?\n+/)
+    .map((line) => line.replace(/^\s*(?:step\s*\d+[:.)-]*|\d+[.)-])\s*/i, "").trim())
+    .filter((line) => line.length >= 6);
+  if (lineParts.length >= 2) {
+    return lineParts.slice(0, 6);
+  }
+
+  const sentenceParts = clean
+    .split(/(?<=[.!?۔؟])\s+/)
+    .map((part) => part.replace(/^\s*(?:step\s*\d+[:.)-]*|\d+[.)-])\s*/i, "").trim())
+    .filter((part) => part.length >= 8);
+  if (sentenceParts.length >= 2) {
+    return sentenceParts.slice(0, 6);
+  }
+
+  return [clean];
+}
+
+function scrollToStudioSection(sectionId: string): void {
+  if (typeof document === "undefined") return;
+  const el = document.getElementById(sectionId);
+  if (el && typeof el.scrollIntoView === "function") {
+    el.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+}
+
 export function LessonView({
   language,
   course,
@@ -190,12 +222,15 @@ export function LessonView({
     null
   );
 
+  const hasPrebuiltTargetNotes = Boolean(
+    (language === "en" && lesson.notes?.en) ||
+      (language === "roman" && lesson.notes?.roman) ||
+      (language === "ur" && lesson.notes?.ur)
+  );
   const needsDynamicTranslation = Boolean(
-    (course.generatedLanguageCode && course.generatedLanguageCode !== language) ||
-      (!course.generatedLanguageCode &&
-        language !== "en" &&
-        language !== "roman" &&
-        language !== "ur")
+    (course.generatedLanguageCode &&
+      course.generatedLanguageCode !== language) ||
+      (!course.generatedLanguageCode && !hasPrebuiltTargetNotes)
   );
 
   const sourceLangCode = course.generatedLanguageCode ?? "en";
@@ -224,6 +259,11 @@ export function LessonView({
         ? notes.proTips
         : buildSynthesizedProTips(lessonTitle, language),
     [notes.proTips, lessonTitle, language]
+  );
+
+  const practicalSteps = useMemo(
+    () => splitPracticalActionSteps(notes.exampleBody),
+    [notes.exampleBody]
   );
 
   const blackboardSlides = useMemo(
@@ -655,11 +695,27 @@ export function LessonView({
     `${lesson.title.en || lessonTitle} lecture in English`;
   const youtubeSearchUrlEn = getSafeYouTubeSearchUrl(englishQueryText);
 
+  const hasExplicitCopy = Boolean(UI_COPY[language]);
   const localLangLabel =
     language === "en" ? "Urdu / Hindi" : langMeta.nativeName;
+  const videoSelectedTabText =
+    language === "en" || hasExplicitCopy
+      ? `${copy.videoSelectedLangTab} (${localLangLabel})`
+      : `${langMeta.nativeName} Lecture`;
+  const videoSelectedBtnText =
+    language === "en" || hasExplicitCopy
+      ? `${copy.videoSearchLocalBtn} (${localLangLabel})`
+      : `${copy.watchOnYoutubeBtn} (${langMeta.nativeName})`;
+  const bilingualBadgeText =
+    language === "en"
+      ? copy.englishOnlyModeBadge
+      : hasExplicitCopy
+        ? `${langMeta.nativeName} · ${copy.bilingualModeBadge}`
+        : `${langMeta.nativeName} (${langMeta.name})`;
+
   const localQueryText =
     lesson.youtubeSearchQueryLocal ||
-    `${lesson.title.en || lessonTitle} ${
+    `${lessonTitle || lesson.title.en} ${
       language === "en" || language === "roman" || language === "ur"
         ? "Urdu Hindi"
         : langMeta.name
@@ -703,11 +759,7 @@ export function LessonView({
           )}
           <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50 border border-emerald-200 text-[#0f2942] text-[11px] font-bold">
             <Languages className="w-3 h-3 text-emerald-700" aria-hidden="true" />
-            <span>
-              {isBilingual
-                ? `${langMeta.nativeName} · ${copy.bilingualModeBadge}`
-                : copy.englishOnlyModeBadge}
-            </span>
+            <span>{bilingualBadgeText}</span>
           </span>
         </div>
         <h1 className="text-2xl sm:text-3xl font-bold text-[#0f2942] leading-snug text-balance">
@@ -795,10 +847,58 @@ export function LessonView({
           </section>
         )}
 
+      {/* 5-in-1 Learning Studio Quick-Jump Navigation */}
+      <nav
+        aria-label="Lesson learning studio sections"
+        className="flex items-center gap-1.5 overflow-x-auto pb-1"
+      >
+        <button
+          type="button"
+          onClick={() => scrollToStudioSection("studio-video")}
+          className="inline-flex items-center gap-1.5 min-h-[38px] px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-emerald-50 border border-slate-200 hover:border-emerald-300 text-xs font-semibold text-[#0f2942] whitespace-nowrap shrink-0 transition-colors"
+        >
+          <Youtube className="w-3.5 h-3.5 text-rose-600" aria-hidden="true" />
+          <span>{copy.studioTabVideo}</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => scrollToStudioSection("studio-visuals")}
+          className="inline-flex items-center gap-1.5 min-h-[38px] px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-emerald-50 border border-slate-200 hover:border-emerald-300 text-xs font-semibold text-[#0f2942] whitespace-nowrap shrink-0 transition-colors"
+        >
+          <ImageIcon className="w-3.5 h-3.5 text-emerald-700" aria-hidden="true" />
+          <span>{copy.studioTabVisuals}</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => scrollToStudioSection("studio-steps")}
+          className="inline-flex items-center gap-1.5 min-h-[38px] px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-emerald-50 border border-slate-200 hover:border-emerald-300 text-xs font-semibold text-[#0f2942] whitespace-nowrap shrink-0 transition-colors"
+        >
+          <BookOpen className="w-3.5 h-3.5 text-[#0f2942]" aria-hidden="true" />
+          <span>{copy.studioTabSteps}</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => scrollToStudioSection("studio-practical")}
+          className="inline-flex items-center gap-1.5 min-h-[38px] px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-emerald-50 border border-slate-200 hover:border-emerald-300 text-xs font-semibold text-[#0f2942] whitespace-nowrap shrink-0 transition-colors"
+        >
+          <Hammer className="w-3.5 h-3.5 text-amber-700" aria-hidden="true" />
+          <span>{copy.studioTabPractical}</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => scrollToStudioSection("studio-voice")}
+          className="inline-flex items-center gap-1.5 min-h-[38px] px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold whitespace-nowrap shrink-0 transition-colors"
+        >
+          <Volume2 className="w-3.5 h-3.5" aria-hidden="true" />
+          <span>{copy.studioTabVoice}</span>
+        </button>
+      </nav>
+
       {/* (a) Video Lecture Section AT THE TOP */}
       <section
+        id="studio-video"
         aria-label={copy.videoSectionLabel}
-        className="rounded-2xl overflow-hidden border border-slate-200 bg-slate-900"
+        className="scroll-mt-20 rounded-2xl overflow-hidden border border-slate-200 bg-slate-900"
       >
         <div className="bg-slate-950 px-3.5 py-2.5 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2">
@@ -822,7 +922,7 @@ export function LessonView({
                     : "bg-slate-800 text-slate-300 hover:text-white"
                 }`}
               >
-                {copy.videoSelectedLangTab} ({localLangLabel})
+                {videoSelectedTabText}
               </button>
               <button
                 type="button"
@@ -955,7 +1055,7 @@ export function LessonView({
                   <span>
                     {videoLangTab === "en"
                       ? copy.videoSearchEnglishBtn
-                      : `${copy.videoSearchLocalBtn} (${localLangLabel})`}
+                      : videoSelectedBtnText}
                   </span>
                   <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
                 </a>
@@ -993,10 +1093,11 @@ export function LessonView({
         </Suspense>
       )}
 
-      {/* AI Voice Teacher Bar ("AI Bol Kar Samjhaye" - Play, Pause, Resume, Stop + Speed) */}
+      {/* AI Voice Teacher Bar ("AI Samjhaye" / "AI Bol Kar Samjhaye" - Play, Pause, Resume, Stop + Speed) */}
       <section
+        id="studio-voice"
         aria-label={copy.aiVoiceTeacherHeading}
-        className="rounded-2xl bg-emerald-50 border border-emerald-200 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+        className="scroll-mt-20 rounded-2xl bg-emerald-50 border border-emerald-200 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
       >
         <div className="space-y-0.5">
           <div className="inline-flex items-center gap-2 text-emerald-900">
@@ -1126,10 +1227,25 @@ export function LessonView({
         </button>
       </div>
 
-      {/* (b) Step-by-Step Easy Lesson Notes with Full Play/Pause/Resume/Stop Read Aloud */}
+      {/* (b) Real Images & Visual Design Studio (Topic Photo Gallery + Diagrams + Concept Map) */}
+      <LessonVisualDiagrams
+        language={language}
+        lessonTitle={lessonTitle}
+        subjectTag={subjectTag}
+        categoryId={course.categoryId}
+        keyPoints={notes.keyPoints}
+        blackboardSlides={blackboardSlides}
+        speechCode={effectiveSpeechCode}
+        fallbackSpeechCode={effectiveFallbackSpeechCode}
+        offlineReaderMode={offlineReaderMode}
+        sectionId="studio-visuals"
+      />
+
+      {/* (c) Step-by-Step Easy Lesson Notes with Full Play/Pause/Resume/Stop Read Aloud */}
       <section
+        id="studio-steps"
         aria-labelledby="lesson-notes-heading"
-        className="rounded-2xl bg-white border border-slate-200 p-5 sm:p-6 space-y-6"
+        className="scroll-mt-20 rounded-2xl bg-white border border-slate-200 p-5 sm:p-6 space-y-6"
       >
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2
@@ -1230,32 +1346,26 @@ export function LessonView({
         </div>
       </section>
 
-      {/* (c) Visual Design / Diagram Board (Topic-Matched SVGs + Concept Map + Step Cards) */}
-      <LessonVisualDiagrams
-        language={language}
-        lessonTitle={lessonTitle}
-        subjectTag={subjectTag}
-        categoryId={course.categoryId}
-        keyPoints={notes.keyPoints}
-        blackboardSlides={blackboardSlides}
-        speechCode={effectiveSpeechCode}
-        fallbackSpeechCode={effectiveFallbackSpeechCode}
-      />
-
-      {/* (d) Dedicated Practical Hands-On Section (Exercise + Pro Tips in selected language) */}
+      {/* (d) Dedicated Practical Hands-On Section ("Ab Khud Karke Dekhein" + Pro Tips) */}
       <section
+        id="studio-practical"
         aria-labelledby="practical-hands-on-heading"
-        className="rounded-2xl bg-emerald-50/60 border border-emerald-200 p-5 sm:p-6 space-y-4"
+        className="scroll-mt-20 rounded-2xl bg-emerald-50/60 border border-emerald-200 p-5 sm:p-6 space-y-4"
       >
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-emerald-200/70 pb-3">
-          <div className="inline-flex items-center gap-2 text-[#0f2942]">
-            <Hammer className="w-5 h-5 text-emerald-700 shrink-0" aria-hidden="true" />
-            <h2
-              id="practical-hands-on-heading"
-              className="text-lg sm:text-xl font-bold"
-            >
-              {copy.practicalHandsOnHeading}
-            </h2>
+          <div className="space-y-0.5">
+            <p className="text-[11px] font-bold text-emerald-700">
+              {copy.practicalHandsOnKicker}
+            </p>
+            <div className="inline-flex items-center gap-2 text-[#0f2942]">
+              <Hammer className="w-5 h-5 text-emerald-700 shrink-0" aria-hidden="true" />
+              <h2
+                id="practical-hands-on-heading"
+                className="text-lg sm:text-xl font-bold"
+              >
+                {copy.practicalHandsOnHeading}
+              </h2>
+            </div>
           </div>
 
           <button
@@ -1278,17 +1388,33 @@ export function LessonView({
           </button>
         </div>
 
-        {/* Real-World Practical Exercise Card */}
-        <div className="rounded-xl bg-white border border-emerald-200/90 p-4 sm:p-5 space-y-2">
+        {/* Real-World Practical Exercise Card with Numbered Action Steps */}
+        <div className="rounded-xl bg-white border border-emerald-200/90 p-4 sm:p-5 space-y-3">
           <div className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-800">
             <Lightbulb className="w-4 h-4 text-amber-500 shrink-0" aria-hidden="true" />
             <span>
               {copy.practicalExerciseLabel} · {notes.exampleTitle}
             </span>
           </div>
-          <p className="text-sm sm:text-base text-slate-800 leading-relaxed whitespace-pre-line font-medium">
-            {notes.exampleBody}
-          </p>
+          {practicalSteps.length > 1 ? (
+            <ol className="space-y-2.5">
+              {practicalSteps.map((stepText, pIdx) => (
+                <li
+                  key={pIdx}
+                  className="flex items-start gap-2.5 text-sm sm:text-base text-slate-800 leading-relaxed font-medium"
+                >
+                  <span className="px-2 py-0.5 rounded-md bg-emerald-600 text-white text-xs font-bold shrink-0 mt-0.5 tabular-nums">
+                    {pIdx + 1}
+                  </span>
+                  <span>{stepText}</span>
+                </li>
+              ))}
+            </ol>
+          ) : (
+            <p className="text-sm sm:text-base text-slate-800 leading-relaxed whitespace-pre-line font-medium">
+              {notes.exampleBody}
+            </p>
+          )}
         </div>
 
         {/* Pro Tips Card */}

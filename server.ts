@@ -202,16 +202,48 @@ async function generateWithBackoff<T>(
   throw lastError;
 }
 
+function getSelectedLanguageLabel(
+  language: string | undefined,
+  languageName: string | undefined,
+  nativeLanguageName: string | undefined
+): string {
+  if (language === "ur") return "Urdu (اردو)";
+  if (language === "roman") return "Roman Urdu";
+  if (!language || language === "en") return "English";
+  if (nativeLanguageName && languageName && nativeLanguageName !== languageName) {
+    return `${languageName} (${nativeLanguageName})`;
+  }
+  return languageName || nativeLanguageName || language;
+}
+
+function buildStrictLanguageRule(
+  language: string | undefined,
+  languageName: string | undefined,
+  nativeLanguageName: string | undefined
+): string {
+  const selectedLanguage = getSelectedLanguageLabel(
+    language,
+    languageName,
+    nativeLanguageName
+  );
+  return `CRITICAL RULE: You MUST write 100% of your response (headings, explanations, step-by-step notes, practical exercises, and quiz) strictly in ${selectedLanguage}. If Urdu is selected, write in pure Urdu script (اردو). If Roman Urdu is selected, write in Roman Urdu. Do NOT output English sentences unless English is selected.`;
+}
+
 function buildLanguageInstruction(
   language: string | undefined,
   languageName: string | undefined,
   nativeLanguageName: string | undefined
 ): string {
+  const strictRule = buildStrictLanguageRule(
+    language,
+    languageName,
+    nativeLanguageName
+  );
   if (language === "ur") {
-    return "Respond in clear, simple Urdu script (اردو). Keep sentences easy to understand and avoid overly complex jargon unless explaining a technical term with a simple meaning.";
+    return `${strictRule} Respond exclusively in clear, simple Urdu script (اردو). Do NOT write English sentences.`;
   }
   if (language === "roman") {
-    return "Respond in friendly, easy-to-read Roman Urdu (everyday Urdu written in English letters, mixed naturally with standard English study terms).";
+    return `${strictRule} Respond exclusively in friendly, easy-to-read Roman Urdu (everyday Urdu written in English letters). Do NOT write English sentences.`;
   }
   const regionalHints: Record<string, string> = {
     skr: "Write strictly in authentic Saraiki using Perso-Arabic/Shahmukhi script (سرائیکی) with clear everyday Saraiki vocabulary.",
@@ -236,12 +268,12 @@ function buildLanguageInstruction(
     si: "Write strictly in Sinhala using Sinhala script (සිංහල).",
   };
   if (language && regionalHints[language]) {
-    return `${regionalHints[language]} Keep explanations warm, student-friendly, and concise for mobile reading & Text-to-Speech.`;
+    return `${strictRule} ${regionalHints[language]} Keep explanations warm, student-friendly, and concise for mobile reading & Text-to-Speech.`;
   }
   if (language && language !== "en" && languageName) {
-    return `Respond strictly in ${languageName} (${nativeLanguageName ?? languageName}) using its standard native script. Keep explanations clear, warm, and easy to follow for mobile reading & Text-to-Speech.`;
+    return `${strictRule} Respond strictly in ${languageName} (${nativeLanguageName ?? languageName}) using its standard native script. Keep explanations clear, warm, and easy to follow for mobile reading & Text-to-Speech.`;
   }
-  return "Respond in clear, simple English suitable for learners. If the student asks in another language, match their language naturally.";
+  return `${strictRule} Respond in clear, simple English suitable for learners.`;
 }
 
 function buildBilingualTeacherRule(
@@ -249,17 +281,21 @@ function buildBilingualTeacherRule(
   languageName: string | undefined,
   nativeLanguageName: string | undefined
 ): string {
+  const strictRule = buildStrictLanguageRule(
+    language,
+    languageName,
+    nativeLanguageName
+  );
   if (!language || language === "en") {
-    return "PURE ENGLISH MODE: Teach and write EVERY heading, paragraph, summary, example, Q&A, vocabulary item, blackboard step, and quiz purely in clear, academic English. Do NOT mix Urdu/Hindi translations.";
+    return `${strictRule} PURE ENGLISH MODE: Teach and write EVERY heading, paragraph, summary, example, Q&A, vocabulary item, blackboard step, and quiz purely in clear, academic English. Do NOT mix Urdu/Hindi translations.`;
   }
-  const targetDesc =
-    language === "ur"
-      ? "Urdu script (اردو)"
-      : language === "roman"
-        ? "Roman Urdu (everyday Urdu in English letters + standard English terms)"
-        : `${languageName || language} (${nativeLanguageName || languageName || language})`;
+  const selectedLanguage = getSelectedLanguageLabel(
+    language,
+    languageName,
+    nativeLanguageName
+  );
 
-  return `TEACHER-STYLE BILINGUAL CLASSROOM MODE (${targetDesc}): Teach like a real Pakistani/South Asian classroom teacher ('Sir pehle English parhate hain, phir apni zuban mein samjhate hain'). For textbook sections, translation passages, short Q&A, and blackboard steps, provide the original English sentence/paragraph first (englishText / english / questionEnglish / englishLine) AND immediately provide a clear explanation & translation in ${targetDesc}. Write all quizzes and exercises in ${targetDesc}.`;
+  return `${strictRule} STRICT ${selectedLanguage} ONLY MODE: Write 100% of courseTitle, moduleTitle, lesson title, summary, overview, ALL step-by-step keyPoints, diagram labels (diagramNodes), boardLines, narration, exampleTitle, exampleBody (practical exercise), textbook sections, shortQuestions, revisionSummary, and ALL quiz questions/options/explanations strictly in ${selectedLanguage}. Do NOT output English sentences anywhere in the response.`;
 }
 
 interface ServerBoardReference {
@@ -467,6 +503,16 @@ async function startServer() {
         return;
       }
 
+      const selectedLanguage = getSelectedLanguageLabel(
+        cleanLang,
+        cleanLangName,
+        cleanNativeLangName
+      );
+      const strictRule = buildStrictLanguageRule(
+        cleanLang,
+        cleanLangName,
+        cleanNativeLangName
+      );
       const languageRule = buildLanguageInstruction(
         cleanLang,
         cleanLangName,
@@ -475,9 +521,11 @@ async function startServer() {
 
       const systemInstruction = [
         "You are Pocket Ustad, a warm, patient, encouraging 24/7 universal AI teacher helping students from Grade 1 up to University, Masters, LLM, and PhD levels on mobile phones.",
+        `Selected Language: ${selectedLanguage}`,
+        strictRule,
         languageRule,
         "Guidelines:",
-        "- Break down tough concepts step-by-step in simple everyday words first, then add academic depth if the topic is college/university/PhD level.",
+        `- Write 100% of your answer strictly in ${selectedLanguage}. Break down tough concepts step-by-step in simple everyday words first, then add academic depth if the topic is college/university/PhD level.`,
         "- Use numbered steps for math, code, law, science, or research questions.",
         "- Give one short relatable real-life example.",
         "- Keep the total response concise (under 220 words) so it loads fast and reads clearly on small screens or via Text-to-Speech.",
@@ -502,8 +550,8 @@ async function startServer() {
         : "";
 
       const prompt = recentHistory
-        ? `Previous conversation:\n${recentHistory}\n\nStudent's new question: ${cleanQuestion}`
-        : cleanQuestion;
+        ? `Selected Language: ${selectedLanguage}\n${strictRule}\nPrevious conversation:\n${recentHistory}\n\nStudent's new question: ${cleanQuestion}`
+        : `Selected Language: ${selectedLanguage}\n${strictRule}\nStudent's question: ${cleanQuestion}`;
 
       const response = await generateWithBackoff((modelName) =>
         ai.models.generateContent({
@@ -571,6 +619,16 @@ async function startServer() {
         return;
       }
 
+      const selectedLanguage = getSelectedLanguageLabel(
+        cleanLang,
+        cleanLangName,
+        cleanNativeLangName
+      );
+      const strictRule = buildStrictLanguageRule(
+        cleanLang,
+        cleanLangName,
+        cleanNativeLangName
+      );
       const languageRule = buildLanguageInstruction(
         cleanLang,
         cleanLangName,
@@ -579,20 +637,22 @@ async function startServer() {
 
       const systemInstruction = [
         "You are an interactive Blackboard Teacher creating a 5-step animated chalk lesson for low-RAM mobile screens.",
+        `Selected Language: ${selectedLanguage}`,
+        strictRule,
         languageRule,
-        "Break the topic into 4 to 6 clear sequential steps.",
+        `Break the topic into 4 to 6 clear sequential steps written strictly in ${selectedLanguage}.`,
         "For each step provide:",
         "- stepNumber (1..6)",
-        "- title (short 3-7 word step header)",
+        `- title (short 3-7 word step header in ${selectedLanguage})`,
         "- visualType: strictly one of 'formula', 'diagram', 'code', or 'steps'",
-        "- boardLines: 2 to 4 crisp short lines that look great written on a classroom chalkboard (formulas, short code snippets, or key bullet lines)",
-        "- diagramNodes: if visualType is 'diagram', provide 2 to 3 short node labels (under 24 chars each) showing cause/flow/comparison",
-        "- narration: 1 to 2 warm, crystal-clear spoken sentences that the Text-to-Speech teacher will read aloud while showing this step.",
+        `- boardLines: 2 to 4 crisp short lines in ${selectedLanguage} that look great written on a classroom chalkboard`,
+        `- diagramNodes: if visualType is 'diagram', provide 2 to 3 short node labels in ${selectedLanguage} (under 24 chars each) showing cause/flow/comparison`,
+        `- narration: 1 to 2 warm, crystal-clear spoken sentences in ${selectedLanguage} for Text-to-Speech.`,
       ].join("\n");
 
       const prompt = cleanContext
-        ? `Topic: ${cleanTopic}\nReference context:\n${cleanContext}`
-        : `Topic: ${cleanTopic}`;
+        ? `Selected Language: ${selectedLanguage}\n${strictRule}\nTopic: ${cleanTopic}\nReference context:\n${cleanContext}\n\nGenerate all blackboard slides strictly in ${selectedLanguage}.`
+        : `Selected Language: ${selectedLanguage}\n${strictRule}\nTopic: ${cleanTopic}\n\nGenerate all blackboard slides strictly in ${selectedLanguage}.`;
 
       const response = await generateWithBackoff((modelName) =>
         ai.models.generateContent({
@@ -720,6 +780,16 @@ async function startServer() {
 
       const levelGuidance =
         levelLabels[cleanLevel] ?? levelLabels.all;
+      const selectedLanguage = getSelectedLanguageLabel(
+        cleanLang,
+        cleanLangName,
+        cleanNativeLangName
+      );
+      const strictRule = buildStrictLanguageRule(
+        cleanLang,
+        cleanLangName,
+        cleanNativeLangName
+      );
       const languageRule = buildLanguageInstruction(
         cleanLang,
         cleanLangName,
@@ -741,9 +811,9 @@ async function startServer() {
           boardReference.matchedChapterHint
             ? `EXACT REQUESTED CHAPTER: ${sanitizeServerText(boardReference.matchedChapterHint, 500)}`
             : "",
-          `Official Chapters: ${boardReference.syllabusOutline.slice(0, 16).map((s) => sanitizeServerText(s, 100)).join(" | ")}`,
+          `Official Chapters (write/translate in ${selectedLanguage}): ${boardReference.syllabusOutline.slice(0, 16).map((s) => sanitizeServerText(s, 100)).join(" | ")}`,
           boardReference.authoritativeContext
-            ? `Curriculum Facts: ${sanitizeServerText(boardReference.authoritativeContext, 700)}`
+            ? `Curriculum Facts (explain strictly in ${selectedLanguage}): ${sanitizeServerText(boardReference.authoritativeContext, 700)}`
             : "",
         ]
           .filter(Boolean)
@@ -771,6 +841,8 @@ async function startServer() {
 
       const systemInstruction = [
         "You are an expert curriculum designer for Pakistani & global mobile education.",
+        `Selected Language: ${selectedLanguage}`,
+        strictRule,
         languageRule,
         bilingualRule,
         `Target Education Level: ${levelGuidance}.`,
@@ -779,16 +851,16 @@ async function startServer() {
               "BOARD & TEXTBOOK SYLLABUS ACCURACY RULES:",
               "- Strictly identify the REAL official textbook chapters, authors, and SLOs from Punjab Textbook Board (PCTB), Federal Board (FBISE), Sindh Board (STBB), KPK Board (KPTBB), or SNC Pakistan. NEVER invent wrong chapter names (e.g., Class 11 / 1st Year English Chapter 1 is ALWAYS 'Button, Button' by Richard Matheson; Class 12 English Ch 1 is 'The Dying Sun'; Class 9 English Unit 1 is 'The Saviour of Mankind'; Class 7 Urdu Lesson 1 is 'Hamd').",
               "- Build 2 progressive Chapter Modules with 2 Lessons per module (4 lessons total; Lesson 1 MUST be the exact requested chapter if a specific chapter was requested).",
-              "- Include board-exam-focused lessons: Complete Summary, Paragraph Translation/Analysis, Important Short Questions & Answers, Synonyms/MCQs, and Moral/Theme.",
+              `- Include board-exam-focused lessons written strictly in ${selectedLanguage}: Complete Summary, Important Short Questions & Answers, Vocabulary/MCQs, and Moral/Theme.`,
             ].join("\n")
-          : "Design a structured mini-course with 2 progressive Modules and 2 Lessons per module (4 lessons total) and list the chapter/unit sequence in syllabusOutline.",
-        "For each lesson create 3-4 blackboardSlides (stepNumber, title, visualType: 'formula'|'diagram'|'code'|'steps'|'exercise', optional englishLine, boardLines, diagramNodes, narration, and optional practicePrompt on final slide) and 3 accurate 4-option MCQ quiz questions.",
-        "Provide BOTH youtubeSearchQuery (English lecture query) AND youtubeSearchQueryLocal (selected language lecture query, e.g. Urdu/Hindi lecture).",
+          : `Design a structured mini-course with 2 progressive Modules and 2 Lessons per module (4 lessons total) and list the chapter/unit sequence in syllabusOutline strictly in ${selectedLanguage}.`,
+        `For each lesson create 3-4 blackboardSlides (stepNumber, title, visualType: 'formula'|'diagram'|'code'|'steps'|'exercise', boardLines, diagramNodes, narration, and optional practicePrompt on final slide) and 3 accurate 4-option MCQ quiz questions, all written strictly in ${selectedLanguage}.`,
+        `Provide youtubeSearchQuery and youtubeSearchQueryLocal tailored to ${selectedLanguage}.`,
       ].join("\n");
 
       const prompt = groundedBoardOutline
-        ? `Create the official chapter-by-chapter syllabus, textbook notes, blackboardSlides with interactive exercise, dual YouTube search queries, and board-pattern MCQ quizzes for: "${cleanTopic}".\n\nVerified Board Syllabus Reference:\n${groundedBoardOutline}`
-        : `Create a complete structured syllabus, lesson notes, blackboardSlides with interactive exercise, dual YouTube search queries, and MCQ quizzes for the topic: "${cleanTopic}".`;
+        ? `Selected Language: ${selectedLanguage}\n${strictRule}\nCreate the official chapter-by-chapter syllabus, step-by-step easy lesson notes, practical steps, diagram labels, blackboardSlides with interactive exercise, YouTube search queries, and board-pattern MCQ quizzes strictly in ${selectedLanguage} for: "${cleanTopic}".\n\nVerified Board Syllabus Reference:\n${groundedBoardOutline}`
+        : `Selected Language: ${selectedLanguage}\n${strictRule}\nCreate a complete structured syllabus, step-by-step easy lesson notes, practical steps, diagram labels, blackboardSlides with interactive exercise, YouTube search queries, and MCQ quizzes strictly in ${selectedLanguage} for the topic: "${cleanTopic}".`;
 
       const response = await generateWithBackoff((modelName) =>
         ai.models.generateContent({
@@ -812,7 +884,7 @@ async function startServer() {
                   type: Type.ARRAY,
                   items: { type: Type.STRING },
                   description:
-                    "Complete official chapter-by-chapter textbook outline (e.g. Chapter 1: ..., Chapter 2: ...)",
+                    `Complete official chapter-by-chapter textbook outline in ${selectedLanguage}`,
                 },
                 modules: {
                   type: Type.ARRAY,
@@ -830,7 +902,6 @@ async function startServer() {
                             durationMin: { type: Type.INTEGER },
                             youtubeSearchQuery: { type: Type.STRING },
                             youtubeSearchQueryLocal: { type: Type.STRING },
-                            englishOverview: { type: Type.STRING },
                             overview: { type: Type.STRING },
                             keyPoints: {
                               type: Type.ARRAY,
@@ -846,7 +917,6 @@ async function startServer() {
                                   stepNumber: { type: Type.INTEGER },
                                   title: { type: Type.STRING },
                                   visualType: { type: Type.STRING },
-                                  englishLine: { type: Type.STRING },
                                   boardLines: {
                                     type: Type.ARRAY,
                                     items: { type: Type.STRING },
@@ -994,23 +1064,26 @@ async function startServer() {
         return;
       }
 
+      const strictUiRule = `CRITICAL RULE: You MUST write 100% of your explanations (scriptNote, level titles, goals, meanings, contextTips, and quiz prompts) strictly in ${cleanUiLangName}. Only keep 'native' and 'targetPhrase' in ${cleanTargetName} (${cleanTargetNative}). Do NOT output English sentences unless ${cleanUiLangName} is English.`;
+
       const systemInstruction = [
         "You are an expert language teacher building a lightweight mobile-first Beginner-to-Fluent language course.",
         `Target Language to teach: ${cleanTargetName} (${cleanTargetNative}).`,
-        `Student's explanation language: ${cleanUiLangName}.`,
+        `Student's Selected Language: ${cleanUiLangName}.`,
+        strictUiRule,
         "Create 4 progressive levels: beginner, elementary, intermediate, fluent.",
         "Also include alphabetBasics: 5 key letters, vowels, or tones for beginners (each with symbol, sound, sample).",
         "For each level include:",
         "- level ('beginner'|'elementary'|'intermediate'|'fluent')",
-        "- title (3-5 word topic title)",
-        "- goal (1 short sentence goal)",
+        `- title (3-5 word topic title strictly in ${cleanUiLangName})`,
+        `- goal (1 short sentence goal strictly in ${cleanUiLangName})`,
         "- phrases: 4 daily useful sentences in the target language, each with:",
         "  * native: natural sentence in the target language's native script",
         "  * transliteration: easy-to-read Latin pronunciation guide",
-        "  * meaning: clear meaning in English (and student's UI language)",
-        "  * contextTip: 1 crisp usage/pronunciation tip",
+        `  * meaning: clear meaning strictly in ${cleanUiLangName}`,
+        `  * contextTip: 1 crisp usage/pronunciation tip strictly in ${cleanUiLangName}`,
         "- quiz: 3 speaking & listening practice quiz items, each with:",
-        "  * prompt: short question prompt",
+        `  * prompt: short question prompt strictly in ${cleanUiLangName}`,
         "  * targetPhrase: exact target language sentence from this level",
         "  * transliteration: pronunciation guide",
         "  * options: 4 short options (with 1 exact correct option)",
@@ -1065,7 +1138,7 @@ async function startServer() {
       const response = await generateWithBackoff((modelName) =>
         ai.models.generateContent({
           model: modelName,
-          contents: `Generate a complete Beginner to Fluent language learning pack for ${cleanTargetName}.`,
+          contents: `Selected Language: ${cleanUiLangName}\n${strictUiRule}\nGenerate a complete Beginner to Fluent language learning pack for ${cleanTargetName}.`,
           config: {
             systemInstruction,
             responseMimeType: "application/json",
@@ -1313,6 +1386,16 @@ async function startServer() {
         return;
       }
 
+      const selectedLanguage = getSelectedLanguageLabel(
+        cleanLang,
+        cleanLangName,
+        cleanNativeLangName
+      );
+      const strictRule = buildStrictLanguageRule(
+        cleanLang,
+        cleanLangName,
+        cleanNativeLangName
+      );
       const languageRule = buildLanguageInstruction(
         cleanLang,
         cleanLangName,
@@ -1321,18 +1404,20 @@ async function startServer() {
 
       const systemInstruction = [
         "You are an expert curriculum builder converting a student's uploaded Government Syllabus or Textbook notes into a structured mobile course.",
+        `Selected Language: ${selectedLanguage}`,
+        strictRule,
         languageRule,
         `Education Level: ${cleanLevel}.`,
-        "Strictly base all lessons, notes, visual blackboard steps, and MCQ quizzes on the uploaded textbook/syllabus content provided below.",
+        `Strictly base all lessons, notes, visual blackboard steps, practical exercises, and MCQ quizzes on the uploaded textbook/syllabus content provided below, written 100% strictly in ${selectedLanguage}.`,
         "Design 2 progressive Modules and 2 Lessons per module (4 lessons total).",
-        "For each lesson, create 4 blackboardSlides (stepNumber, title, visualType: 'formula'|'diagram'|'code'|'steps', boardLines, diagramNodes, narration).",
-        "For each lesson, generate 4 accurate MCQ questions (question, options[4], correctIndex, explanation) directly testing the uploaded syllabus/book content.",
+        `For each lesson, create 4 blackboardSlides (stepNumber, title, visualType: 'formula'|'diagram'|'code'|'steps', boardLines, diagramNodes, narration) strictly in ${selectedLanguage}.`,
+        `For each lesson, generate 4 accurate MCQ questions (question, options[4], correctIndex, explanation) directly testing the uploaded syllabus/book content strictly in ${selectedLanguage}.`,
       ].join("\n");
 
       const response = await generateWithBackoff((modelName) =>
         ai.models.generateContent({
           model: modelName,
-          contents: `Book/Syllabus Title: "${cleanTitle}"\n\nUploaded Content:\n${cleanBookText}`,
+          contents: `Selected Language: ${selectedLanguage}\n${strictRule}\nBook/Syllabus Title: "${cleanTitle}"\n\nUploaded Content:\n${cleanBookText}\n\nGenerate the entire JSON course strictly in ${selectedLanguage}.`,
           config: {
             systemInstruction,
             responseMimeType: "application/json",
@@ -1511,8 +1596,17 @@ async function startServer() {
       const cleanLang = sanitizeServerText(language, 16);
       const cleanLangName = sanitizeServerText(languageName, 60);
       const cleanNativeLangName = sanitizeServerText(nativeLanguageName, 60);
-      const isBilingual = cleanLang !== "en";
 
+      const selectedLanguage = getSelectedLanguageLabel(
+        cleanLang,
+        cleanLangName,
+        cleanNativeLangName
+      );
+      const strictRule = buildStrictLanguageRule(
+        cleanLang,
+        cleanLangName,
+        cleanNativeLangName
+      );
       const languageRule = buildLanguageInstruction(
         cleanLang,
         cleanLangName,
@@ -1525,20 +1619,19 @@ async function startServer() {
       );
 
       const boardHint = boardReference
-        ? `OFFICIAL BOARD MATCH: ${sanitizeServerText(boardReference.boardLabel, 120)} (${sanitizeServerText(boardReference.classLabel, 80)} - ${sanitizeServerText(boardReference.subjectLabel, 80)}). ${sanitizeServerText(boardReference.matchedChapterHint || boardReference.authoritativeContext, 600)}`
+        ? `OFFICIAL BOARD MATCH (write strictly in ${selectedLanguage}): ${sanitizeServerText(boardReference.boardLabel, 120)} (${sanitizeServerText(boardReference.classLabel, 80)} - ${sanitizeServerText(boardReference.subjectLabel, 80)}). ${sanitizeServerText(boardReference.matchedChapterHint || boardReference.authoritativeContext, 600)}`
         : "";
 
       const systemInstruction = [
         "You are an award-winning Pakistani & international textbook author writing a complete, board-exam-accurate textbook chapter.",
+        `Selected Language: ${selectedLanguage}`,
+        strictRule,
         languageRule,
         bilingualRule,
         `Education Level: ${sanitizeServerText(educationLevel, 30) || "school"}.`,
         boardHint,
-        "Write an engaging, comprehensive textbook chapter (around 850 to 1200 words total) formatted like a real board textbook.",
-        isBilingual
-          ? "In EACH section put original English text in englishText and detailed explanation/translation in body. Also provide 2-3 translationPassages ({english, translation})."
-          : "Write all sections purely in English (do not populate englishText or translationPassages).",
-        "Include authorOrSource, 4 board-pattern shortQuestions, 5 synonymsAndVocab, keyFormulasAndDefinitions, moralOrTheme, revisionSummary, and 3 practiceQuestions.",
+        `Write an engaging, comprehensive textbook chapter (around 850 to 1200 words total) written 100% strictly in ${selectedLanguage}.`,
+        `Write every section heading, body, bullet, shortQuestion, keyFormulasAndDefinitions, moralOrTheme, revisionSummary, and practiceQuestions strictly in ${selectedLanguage}. Do NOT output English sentences unless English is selected.`,
       ]
         .filter(Boolean)
         .join("\n");
@@ -1551,7 +1644,7 @@ async function startServer() {
             .join("; ")
         : "";
 
-      const prompt = `Course: "${cleanCourse}"\nChapter/Lesson: "${cleanLesson}"\nSummary: ${sanitizeServerText(summary, 280)}\nOverview: ${sanitizeServerText(overview, 600)}\nKey Points: ${cleanPoints}\n\nWrite the full board-exam textbook chapter in JSON.`;
+      const prompt = `Selected Language: ${selectedLanguage}\n${strictRule}\nCourse: "${cleanCourse}"\nChapter/Lesson: "${cleanLesson}"\nSummary: ${sanitizeServerText(summary, 280)}\nOverview: ${sanitizeServerText(overview, 600)}\nKey Points: ${cleanPoints}\n\nWrite the full board-exam textbook chapter in JSON strictly in ${selectedLanguage}.`;
 
       const response = await generateWithBackoff((modelName) =>
         ai.models.generateContent({
@@ -1575,7 +1668,6 @@ async function startServer() {
                     type: Type.OBJECT,
                     properties: {
                       heading: { type: Type.STRING },
-                      englishText: { type: Type.STRING },
                       body: { type: Type.STRING },
                       bullets: {
                         type: Type.ARRAY,
@@ -1585,17 +1677,6 @@ async function startServer() {
                     required: ["heading", "body"],
                   },
                 },
-                translationPassages: {
-                  type: Type.ARRAY,
-                  items: {
-                    type: Type.OBJECT,
-                    properties: {
-                      english: { type: Type.STRING },
-                      translation: { type: Type.STRING },
-                    },
-                    required: ["english", "translation"],
-                  },
-                },
                 realLifeExamplesTitle: { type: Type.STRING },
                 realLifeExamplesBody: { type: Type.STRING },
                 shortQuestions: {
@@ -1603,9 +1684,7 @@ async function startServer() {
                   items: {
                     type: Type.OBJECT,
                     properties: {
-                      questionEnglish: { type: Type.STRING },
                       question: { type: Type.STRING },
-                      answerEnglish: { type: Type.STRING },
                       answer: { type: Type.STRING },
                     },
                     required: ["question", "answer"],
@@ -1617,10 +1696,9 @@ async function startServer() {
                     type: Type.OBJECT,
                     properties: {
                       word: { type: Type.STRING },
-                      englishMeaning: { type: Type.STRING },
                       targetTranslation: { type: Type.STRING },
                     },
-                    required: ["word", "englishMeaning"],
+                    required: ["word", "targetTranslation"],
                   },
                 },
                 keyFormulasAndDefinitions: {
@@ -1742,6 +1820,16 @@ async function startServer() {
       const cleanNativeName =
         sanitizeServerText(targetNativeName, 60) || cleanLangName;
 
+      const selectedLanguage = getSelectedLanguageLabel(
+        cleanLang,
+        cleanLangName,
+        cleanNativeName
+      );
+      const strictRule = buildStrictLanguageRule(
+        cleanLang,
+        cleanLangName,
+        cleanNativeName
+      );
       const languageRule = buildLanguageInstruction(
         cleanLang,
         cleanLangName,
@@ -1755,9 +1843,11 @@ async function startServer() {
 
       const systemInstruction = [
         "You are translating and adapting a complete educational lesson into the student's newly selected language.",
+        `Selected Language: ${selectedLanguage}`,
+        strictRule,
         languageRule,
         bilingualRule,
-        "Translate courseTitle, subjectTag, lessonTitle, lessonSummary, notes, blackboardSlides (with 1 interactive exercise slide using practicePrompt), quiz MCQs, AND textbookChapter (with sections, translationPassages if bilingual, shortQuestions, synonymsAndVocab, moralOrTheme, and practiceQuestions). Return ONLY valid JSON.",
+        `Translate 100% of courseTitle, subjectTag, lessonTitle, lessonSummary, notes, blackboardSlides (with 1 interactive exercise slide using practicePrompt), quiz MCQs, AND textbookChapter strictly into ${selectedLanguage}. Do NOT output English sentences unless English is selected. Return ONLY valid JSON.`,
       ].join("\n");
 
       const sourcePayload = {
@@ -1788,7 +1878,7 @@ async function startServer() {
       const response = await generateWithBackoff((modelName) =>
         ai.models.generateContent({
           model: modelName,
-          contents: `Adapt this lesson completely into ${cleanLangName} (${cleanNativeName}) and return valid JSON with keys: courseTitle, subjectTag, lessonTitle, lessonSummary, notes, blackboardSlides, quiz, textbookChapter.\n\nSource:\n${JSON.stringify(
+          contents: `Selected Language: ${selectedLanguage}\n${strictRule}\nAdapt this lesson completely into ${selectedLanguage} and return valid JSON with keys: courseTitle, subjectTag, lessonTitle, lessonSummary, notes, blackboardSlides, quiz, textbookChapter.\n\nSource:\n${JSON.stringify(
             sourcePayload
           )}`,
           config: {
@@ -1817,6 +1907,148 @@ async function startServer() {
         "Failed to translate lesson."
       );
       res.status(status).json({ error: message });
+    }
+  });
+
+  const TOPIC_IMAGE_CACHE = new Map<
+    string,
+    { ts: number; images: Array<{ url: string; caption: string }> }
+  >();
+  const TOPIC_IMAGE_TTL_MS = 30 * 60 * 1000;
+
+  function normalizeVisualSearchQuery(rawQuery: string, rawSubject: string): string {
+    const combined = `${rawQuery} ${rawSubject}`
+      .replace(/[^\p{L}\p{N}\s-]/gu, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+
+    const replacements: Array<[RegExp, string]> = [
+      [/\b(dulhan|bridal|parlor|parlour|shringar)\b|دلہن|میک\s*اپ|پارلر/gi, "bridal makeup beauty"],
+      [/\b(mehndi|mehendi|henna)\b|مہندی|حنا/gi, "henna mehndi art"],
+      [/\b(silai|kadhai|tailor|kurti|kameez|stitching)\b|سلائی|کڑھائی|درزی/gi, "sewing tailoring embroidery"],
+      [/\b(bijli|current|voltage|circuit|physics|quwat|harakat)\b|فزکس|بجلی|قوت/gi, "physics laboratory electricity"],
+      [/\b(pauda|poda|photosynthesis|nabatat|biology|khaliya|cell)\b|پودا|خلیہ|بائیولوجی/gi, "plant leaf cell biology microscope"],
+      [/\b(kimiya|chemistry|atom|molecule|tezab|acid)\b|کیمسٹری|ایٹم/gi, "chemistry laboratory glassware molecules"],
+      [/\b(riyazi|hisab|math|geometry|triangle|fraction|algebra)\b|ریاضی|مثلث|حساب/gi, "mathematics geometry"],
+      [/\b(button\s*button|richard\s*matheson|short\s*story)\b/gi, "classic literature book reading"],
+      [/\b(pakwan|cooking|baking|recipe|kitchen)\b|کھانا|کوکنگ/gi, "culinary cooking kitchen"],
+      [/\b(coding|python|javascript|html|computer|programming|software)\b|کوڈنگ|کمپیوٹر/gi, "computer programming code"],
+      [/\b(english|grammar|spoken|tenses|urdu|poetry|nazam)\b|اردو|انگریزی|شاعری/gi, "books classroom study"],
+    ];
+
+    for (const [pattern, mapped] of replacements) {
+      if (pattern.test(combined)) {
+        return mapped;
+      }
+    }
+
+    // Extract clean Latin/ASCII keywords if present, else fallback to subject/topic text
+    const asciiWords = combined
+      .split(/\s+/)
+      .filter((w) => /^[a-zA-Z0-9-]{2,}$/.test(w))
+      .slice(0, 5);
+
+    if (asciiWords.length >= 1) {
+      return asciiWords.join(" ");
+    }
+    return combined.slice(0, 80) || "education classroom science";
+  }
+
+  function isCleanWikimediaPhotoUrl(url: string, title: string): boolean {
+    if (!url.startsWith("https://upload.wikimedia.org/")) return false;
+    const lowerUrl = url.toLowerCase();
+    const lowerTitle = title.toLowerCase();
+    if (
+      /\.(svg|tif|tiff|ogg|ogv|webm|pdf)(?:\?|$)/i.test(lowerUrl) ||
+      /(commons-logo|wiki-logo|ambox|crystal_clear|question_book|padlock|flag_of_|coat_of_arms|emblem_of_|disambig|stub|icon)/i.test(
+        lowerUrl
+      ) ||
+      /(list of|disambiguation|logo|flag of)/i.test(lowerTitle)
+    ) {
+      return false;
+    }
+    return true;
+  }
+
+  app.get("/api/topic-images", async (req, res) => {
+    try {
+      const rawTopic = sanitizeServerText(req.query.q, 120);
+      const rawSubject = sanitizeServerText(req.query.subject, 60);
+      if (!rawTopic && !rawSubject) {
+        res.json({ images: [] });
+        return;
+      }
+
+      const searchTerm = normalizeVisualSearchQuery(rawTopic, rawSubject);
+      const cacheKey = searchTerm.toLowerCase();
+      const cached = TOPIC_IMAGE_CACHE.get(cacheKey);
+      if (cached && Date.now() - cached.ts < TOPIC_IMAGE_TTL_MS) {
+        res.json({ images: cached.images });
+        return;
+      }
+
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 2800);
+
+      try {
+        const apiUrl = `https://en.wikipedia.org/w/api.php?action=query&generator=search&gsrsearch=${encodeURIComponent(
+          searchTerm
+        )}&gsrlimit=8&prop=pageimages&piprop=thumbnail&pithumbsize=640&format=json&origin=*`;
+
+        const resp = await fetch(apiUrl, {
+          signal: controller.signal,
+          headers: {
+            "User-Agent": "FreeEducationalComplexAI/1.0 (Educational Study App)",
+          },
+        });
+        clearTimeout(timeout);
+
+        if (!resp.ok) {
+          res.json({ images: [] });
+          return;
+        }
+
+        const data = (await resp.json()) as {
+          query?: {
+            pages?: Record<
+              string,
+              {
+                index?: number;
+                title?: string;
+                thumbnail?: { source?: string; width?: number; height?: number };
+              }
+            >;
+          };
+        };
+
+        const pages = Object.values(data.query?.pages ?? {}).sort(
+          (a, b) => (a.index ?? 99) - (b.index ?? 99)
+        );
+
+        const images: Array<{ url: string; caption: string }> = [];
+        for (const page of pages) {
+          const src = page.thumbnail?.source;
+          const title = page.title ?? "";
+          if (src && isCleanWikimediaPhotoUrl(src, title)) {
+            images.push({
+              url: src,
+              caption: sanitizeServerText(title, 60),
+            });
+          }
+          if (images.length >= 3) break;
+        }
+
+        if (TOPIC_IMAGE_CACHE.size > 150) {
+          const firstKey = TOPIC_IMAGE_CACHE.keys().next().value;
+          if (firstKey) TOPIC_IMAGE_CACHE.delete(firstKey);
+        }
+        TOPIC_IMAGE_CACHE.set(cacheKey, { ts: Date.now(), images });
+        res.json({ images });
+      } finally {
+        clearTimeout(timeout);
+      }
+    } catch {
+      res.json({ images: [] });
     }
   });
 

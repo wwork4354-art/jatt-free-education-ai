@@ -17,7 +17,6 @@ export function buildFallbackTextbookChapter(
   const courseTitle = getText(course.title, language);
   const summary = getText(lesson.summary, language);
   const notes = getLessonNotes(lesson.notes, language);
-  const notesEn = lesson.notes.en;
   const isBilingual = language !== "en";
 
   const boardRef = findPakistaniBoardReference(
@@ -44,7 +43,7 @@ export function buildFallbackTextbookChapter(
           : language === "roman"
             ? "Mukammal Khulasa aur Buniyadi Wazahat"
             : "Complete Summary & Core Explanation",
-      englishText: isBilingual ? notesEn.overview : undefined,
+      englishText: undefined,
       body: introParagraph,
       bullets: notes.keyPoints.slice(0, 4),
     },
@@ -58,30 +57,11 @@ export function buildFallbackTextbookChapter(
           : language === "roman"
             ? "Ahem Nukaat ki Step-by-Step Wazahat"
             : "Step-by-Step Breakdown of Key Principles",
-      englishText: isBilingual
-        ? notesEn.keyPoints.slice(0, 3).join(" • ")
-        : undefined,
+      englishText: undefined,
       body: notes.keyPoints.map((pt, idx) => `${idx + 1}. ${pt}`).join("\n"),
       bullets: notes.keyPoints,
     });
   }
-
-  const translationPassages = isBilingual
-    ? [
-        {
-          english: notesEn.overview,
-          translation: notes.overview,
-        },
-        ...(notesEn.exampleBody
-          ? [
-              {
-                english: `${notesEn.exampleTitle}: ${notesEn.exampleBody}`,
-                translation: `${notes.exampleTitle}: ${notes.exampleBody}`,
-              },
-            ]
-          : []),
-      ]
-    : undefined;
 
   const keyFormulasAndDefinitions = notes.keyPoints.slice(0, 4).map((pt, i) => {
     const colonIdx = pt.indexOf(":");
@@ -106,19 +86,10 @@ export function buildFallbackTextbookChapter(
     const qText = getText(q.question, language);
     const aText = getText(q.explanation, language);
     return {
-      questionEnglish: isBilingual ? q.question.en : undefined,
+      questionEnglish: undefined,
       question: qText,
-      answerEnglish: isBilingual ? q.explanation.en : undefined,
+      answerEnglish: undefined,
       answer: aText,
-    };
-  });
-
-  const synonymsAndVocab = notesEn.keyPoints.slice(0, 3).map((pt, idx) => {
-    const term = pt.split(/[:.—-]/)[0]?.trim().slice(0, 36) || `Term ${idx + 1}`;
-    return {
-      word: term,
-      englishMeaning: pt.slice(0, 90),
-      targetTranslation: notes.keyPoints[idx] ?? pt,
     };
   });
 
@@ -163,11 +134,11 @@ export function buildFallbackTextbookChapter(
     teachingMode: isBilingual ? "bilingual" : "english",
     learningObjectives: learningObjectives.slice(0, 4),
     sections: conceptSections,
-    translationPassages,
+    translationPassages: undefined,
     realLifeExamplesTitle: notes.exampleTitle || lessonTitle,
     realLifeExamplesBody: notes.exampleBody || notes.overview,
     shortQuestions: shortQuestions.length > 0 ? shortQuestions : undefined,
-    synonymsAndVocab: isBilingual ? synonymsAndVocab : undefined,
+    synonymsAndVocab: undefined,
     keyFormulasAndDefinitions,
     moralOrTheme,
     revisionSummary,

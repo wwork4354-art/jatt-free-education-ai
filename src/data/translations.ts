@@ -258,6 +258,16 @@ export interface UiCopy {
   boardTryAgainMsg: string;
   translatingLessonMsg: string;
   pakBoardQuickHeading: string;
+  visualGalleryHeading: string;
+  visualGallerySub: string;
+  studioTabVideo: string;
+  studioTabVisuals: string;
+  studioTabSteps: string;
+  studioTabPractical: string;
+  studioTabVoice: string;
+  practicalHandsOnKicker: string;
+  zoomImageBtn: string;
+  closePreviewImageBtn: string;
 }
 
 const EN_COPY: UiCopy = {
@@ -549,6 +559,16 @@ const EN_COPY: UiCopy = {
   boardTryAgainMsg: "Not quite — read the explanation and try again.",
   translatingLessonMsg: "Translating lesson & textbook into selected language...",
   pakBoardQuickHeading: "Pakistani Board Textbooks (PCTB · FBISE · Sindh · KPK):",
+  visualGalleryHeading: "Topic Photo Gallery & Visual Cards",
+  visualGallerySub: "Tap any picture to zoom in or listen to an explanation.",
+  studioTabVideo: "1. Video",
+  studioTabVisuals: "2. Images & Diagram",
+  studioTabSteps: "3. Easy Steps",
+  studioTabPractical: "4. Hands-On",
+  studioTabVoice: "5. AI Voice",
+  practicalHandsOnKicker: "Try It Yourself",
+  zoomImageBtn: "Zoom",
+  closePreviewImageBtn: "Close",
 };
 
 const ROMAN_COPY: UiCopy = {
@@ -840,6 +860,16 @@ const ROMAN_COPY: UiCopy = {
   boardTryAgainMsg: "Dobara sochein — neeche wazahat dekhein.",
   translatingLessonMsg: "Sabaq aur kitab ko aap ki zuban mein tarjuma kiya ja raha hai...",
   pakBoardQuickHeading: "Pakistani Board Kitabein (Class 7 · 9 · 10 · 1st/2nd Year):",
+  visualGalleryHeading: "Asal Tasaveer aur Visual Gallery",
+  visualGallerySub: "Kisi bhi tasveer par tap karein taake bara dekhein ya awaaz mein sunein.",
+  studioTabVideo: "1. Video",
+  studioTabVisuals: "2. Tasaveer o Khaka",
+  studioTabSteps: "3. Aasaan Steps",
+  studioTabPractical: "4. Practical",
+  studioTabVoice: "5. AI Samjhaye",
+  practicalHandsOnKicker: "Ab Khud Karke Dekhein",
+  zoomImageBtn: "Bara Dekhein",
+  closePreviewImageBtn: "Band Karein",
 };
 
 const UR_COPY: UiCopy = {
@@ -1133,6 +1163,16 @@ const UR_COPY: UiCopy = {
   boardTryAgainMsg: "دوبارہ کوشش کریں — نیچے وضاحت پڑھیں۔",
   translatingLessonMsg: "سبق اور کتاب کو منتخب زبان میں منتقل کیا جا رہا ہے...",
   pakBoardQuickHeading: "پاکستانی بورڈ نصاب (کلاس 7، 9، 10، فرسٹ ایئر، سیکنڈ ایئر):",
+  visualGalleryHeading: "تصویری گیلری (اصل تصاویر اور بصری کارڈز)",
+  visualGallerySub: "کسی بھی تصویر پر ٹیپ کر کے بڑا دیکھیں یا آواز میں وضاحت سنیں۔",
+  studioTabVideo: "1. ویڈیو لیکچر",
+  studioTabVisuals: "2. تصاویر و خاکہ",
+  studioTabSteps: "3. آسان مراحل",
+  studioTabPractical: "4. عملی مشق",
+  studioTabVoice: "5. اے آئی استاد",
+  practicalHandsOnKicker: "اب خود کر کے دیکھیں",
+  zoomImageBtn: "بڑا دیکھیں",
+  closePreviewImageBtn: "بند کریں",
 };
 
 const HI_COPY: UiCopy = {
@@ -1183,6 +1223,16 @@ const HI_COPY: UiCopy = {
   pauseReadingNotesBtn: "रोकें",
   resumeReadingNotesBtn: "जारी रखें",
   stopReadingNotesBtn: "बंद करें",
+  visualGalleryHeading: "विषय फोटो गैलरी और विज़ुअल कार्ड्स",
+  visualGallerySub: "किसी भी चित्र को बड़ा देखने या सुनने के लिए टैप करें।",
+  studioTabVideo: "1. वीडियो",
+  studioTabVisuals: "2. चित्र और आरेख",
+  studioTabSteps: "3. आसान चरण",
+  studioTabPractical: "4. व्यावहारिक",
+  studioTabVoice: "5. एआई आवाज़",
+  practicalHandsOnKicker: "अब खुद करके देखें",
+  zoomImageBtn: "ज़ूम करें",
+  closePreviewImageBtn: "बंद करें",
 };
 
 const PA_COPY: UiCopy = {
@@ -1206,6 +1256,16 @@ const PA_COPY: UiCopy = {
   textbookMoralThemeLabel: "اخلاقی سبق تے مرکزی خیال",
   boardQuickCheckLabel: "انٹرایکٹو بورڈ مشق",
   translatingLessonMsg: "سبق نوں پنجابی وچ تبدیل کیتا جا رہیا اے...",
+  visualGalleryHeading: "تصویراں دی گیلری (Visual Gallery)",
+  visualGallerySub: "کسی وی تصویر تے ٹیپ کر کے وڈا ویکھو یا آواز وچ سنو۔",
+  studioTabVideo: "1. ویڈیو",
+  studioTabVisuals: "2. تصویراں و خاکہ",
+  studioTabSteps: "3. آسان مرحلے",
+  studioTabPractical: "4. عملی مشق",
+  studioTabVoice: "5. اے آئی استاد",
+  practicalHandsOnKicker: "ہن آپ کر کے ویکھو",
+  zoomImageBtn: "وڈا ویکھو",
+  closePreviewImageBtn: "بند کرو",
 };
 
 const SD_COPY: UiCopy = {
@@ -1272,6 +1332,16 @@ const AR_COPY: UiCopy = {
   pauseReadingNotesBtn: "إيقاف مؤقت",
   resumeReadingNotesBtn: "استئناف",
   stopReadingNotesBtn: "إيقاف",
+  visualGalleryHeading: "معرض الصور والبطاقات المرئية",
+  visualGallerySub: "اضغط على أي صورة للتكبير أو الاستماع إلى الشرح.",
+  studioTabVideo: "1. فيديو",
+  studioTabVisuals: "2. صور ومخطط",
+  studioTabSteps: "3. خطوات سهلة",
+  studioTabPractical: "4. تطبيق عملي",
+  studioTabVoice: "5. المعلم الصوتي",
+  practicalHandsOnKicker: "جرّب بنفسك الآن",
+  zoomImageBtn: "تكبير",
+  closePreviewImageBtn: "إغلاق",
 };
 
 export const UI_COPY: Record<string, UiCopy> = {

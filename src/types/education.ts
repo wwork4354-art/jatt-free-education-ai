@@ -173,6 +173,7 @@ export interface OfflineSavedLesson {
   courseId: string;
   categoryId: CategoryId;
   savedAt: string;
+  generatedLanguageCode?: string;
   courseTitle: LocalizedText;
   lesson: Lesson;
 }

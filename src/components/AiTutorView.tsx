@@ -297,8 +297,17 @@ export function AiTutorView({
 
   const toggleVoiceInput = () => {
     if (listening) {
-      recognitionRef.current?.stop();
+      try {
+        recognitionRef.current?.stop();
+      } catch {
+        // ignore stop errors
+      }
       setListening(false);
+      return;
+    }
+
+    if (typeof window === "undefined") {
+      setErrorMsg(copy.tutorVoiceUnsupported);
       return;
     }
 

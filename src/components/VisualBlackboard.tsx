@@ -144,7 +144,7 @@ export function VisualBlackboard({
   const NextIcon = isRtl ? ChevronLeft : ChevronRight;
 
   const clearAutoTimer = () => {
-    if (timerRef.current !== null) {
+    if (timerRef.current !== null && typeof window !== "undefined") {
       window.clearTimeout(timerRef.current);
       timerRef.current = null;
     }
@@ -173,7 +173,7 @@ export function VisualBlackboard({
     clearAutoTimer();
     stopSpeaking();
 
-    if (!isPlaying || !currentSlide) return;
+    if (!isPlaying || !currentSlide || typeof window === "undefined") return;
 
     const advanceOrStop = () => {
       if (stepIdx < safeSlides.length - 1) {
@@ -200,7 +200,9 @@ export function VisualBlackboard({
         spoken = speakBilingualSegments(
           segments,
           () => {
-            timerRef.current = window.setTimeout(advanceOrStop, 650);
+            if (typeof window !== "undefined") {
+              timerRef.current = window.setTimeout(advanceOrStop, 650);
+            }
           },
           0.95
         );
@@ -209,7 +211,9 @@ export function VisualBlackboard({
           currentSlide.narration,
           speechCode,
           () => {
-            timerRef.current = window.setTimeout(advanceOrStop, 650);
+            if (typeof window !== "undefined") {
+              timerRef.current = window.setTimeout(advanceOrStop, 650);
+            }
           },
           0.95,
           fallbackSpeechCode

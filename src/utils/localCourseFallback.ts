@@ -78,17 +78,17 @@ function buildChapterFacts(
   if (language === "ur") {
     const urPoints = [
       `بورڈ اور جماعت: ${boardRef.boardLabel} — ${boardRef.classLabel} (${boardRef.subjectLabel})`,
-      `سبق کا بنیادی تعارف اور مرکزی خیال: ${lesson1Title}۔`,
-      "اہم تعریفیں، الفاظ معنی / مترادفات (Synonyms) اور مختصر سوالات اچھی طرح یاد کریں۔",
-      "معروضی سوالات (MCQs) اور تحریری خلاصہ بورڈ پیٹرن کے مطابق حل کریں۔",
+      `سبق "${lesson1Title}" کا بنیادی تعارف اور مرکزی خیال اچھی طرح سمجھیں۔`,
+      "اہم تعریفیں، الفاظ معنی / مترادفات (Synonyms) اور مختصر سوالات تحریری مشق کے ساتھ یاد کریں۔",
+      "معروضی سوالات (MCQs) اور خلاصہ بورڈ امتحانی پیٹرن کے مطابق حل کریں۔",
     ];
     return {
       lesson1Title,
-      englishOverview: factBody,
-      overview: `یہ سبق ${boardRef.boardLabel} (${boardRef.classLabel}) کے سرکاری نصاب "${lesson1Title}" پر مبنی ہے۔ مکمل تفصیل اور امتحانی نکات: ${factBody}`,
+      englishOverview: undefined,
+      overview: `یہ سبق ${boardRef.boardLabel} (${boardRef.classLabel} — ${boardRef.subjectLabel}) کے سرکاری نصاب "${lesson1Title}" پر مبنی ہے۔ اس باب میں مکمل خلاصہ، اہم نکات اور بورڈ امتحان کی تیاری شامل ہے۔`,
       keyPoints: urPoints,
-      exampleTitle: "عملی بورڈ امتحان مشق (Board Exam Exercise)",
-      exampleBody: `آج کا عملی ٹاسک: "${lesson1Title}" کا 8 سطروں کا خلاصہ اپنے الفاظ میں لکھیں، 3 مختصر بورڈ سوالات حل کریں اور اہم الفاظ دہرائیں۔ (${boardRef.authoritativeContext})`,
+      exampleTitle: "عملی بورڈ امتحان مشق",
+      exampleBody: `آج کا عملی ٹاسک: "${lesson1Title}" کا 8 سطروں کا خلاصہ اپنے الفاظ میں اردو میں لکھیں، 3 مختصر بورڈ سوالات حل کریں اور اہم الفاظ دہرائیں۔`,
       proTips: [
         "بورڈ پرچے میں مختصر جوابات 3 سے 4 صاف سطروں میں لکھیں اور اہم لفظ نمایاں کریں۔",
         "ہر باب کے اختتام پر معروضی سوالات (MCQs) کی وقت مقرر کر کے مشق کریں۔",
@@ -106,11 +106,11 @@ function buildChapterFacts(
     ];
     return {
       lesson1Title,
-      englishOverview: factBody,
-      overview: `Ye sabaq ${boardRef.boardLabel} (${boardRef.classLabel}) ke official syllabus "${lesson1Title}" par mabni hai. Asal khulasa aur ahem baatein: ${factBody}`,
+      englishOverview: undefined,
+      overview: `Ye sabaq ${boardRef.boardLabel} (${boardRef.classLabel} — ${boardRef.subjectLabel}) ke official syllabus "${lesson1Title}" par mabni hai. Is mein mukammal khulasa aur imtehan ki tayari shamil hai.`,
       keyPoints: romanPoints,
       exampleTitle: "Board Exam Practical Mashq",
-      exampleBody: `Aaj ki practical mashq: "${lesson1Title}" ka mukhtasar khulasa apne alfaaz mein likhein, 3 short questions hal karein aur synonyms dohraein. (${boardRef.authoritativeContext})`,
+      exampleBody: `Aaj ki practical mashq: "${lesson1Title}" ka mukhtasar khulasa apne alfaaz mein likhein, 3 short questions hal karein aur ahem alfaaz dohraein.`,
       proTips: [
         "Board paper mein short answers 3 se 4 saaf lines mein likhein aur headings zaroor dein.",
         "Har chapter ke MCQs timer laga kar hal karein taake speed behtar ho.",
@@ -226,7 +226,6 @@ function buildGenericLocalizedTopicFallback(
 ): GeneratedCoursePayload {
   const isUr = language === "ur";
   const isRoman = language === "roman";
-  const isBilingual = language !== "en";
 
   const l1Title = isUr
     ? `${topic} — بنیادی تعارف اور ضروری اوزار`
@@ -264,9 +263,15 @@ function buildGenericLocalizedTopicFallback(
     title,
     summary,
     durationMin: 8,
-    youtubeSearchQuery: `${topic} tutorial step by step`,
-    youtubeSearchQueryLocal: `${topic} course in Urdu Hindi`,
-    englishOverview: isBilingual ? `Topic Focus: ${topic} — ${title}` : undefined,
+    youtubeSearchQuery: isUr
+      ? `${topic} مکمل سبق اردو`
+      : isRoman
+        ? `${topic} course Urdu Hindi`
+        : `${topic} tutorial step by step`,
+    youtubeSearchQueryLocal: isUr
+      ? `${topic} مکمل کورس اردو`
+      : `${topic} course in Urdu Hindi`,
+    englishOverview: undefined,
     overview,
     keyPoints: steps,
     exampleTitle: exTitle,
@@ -277,12 +282,12 @@ function buildGenericLocalizedTopicFallback(
         stepNumber: 1,
         title,
         visualType: "diagram" as const,
-        englishLine: isBilingual ? topic : undefined,
+        englishLine: undefined,
         boardLines: steps.slice(0, 3),
         diagramNodes: [
           steps[0]?.slice(0, 22) || topic.slice(0, 22),
-          steps[1]?.slice(0, 22) || "Practice",
-          steps[2]?.slice(0, 22) || "Mastery",
+          steps[1]?.slice(0, 22) || (isUr ? "عملی مشق" : isRoman ? "Amli Mashq" : "Practice"),
+          steps[2]?.slice(0, 22) || (isUr ? "مہارت" : isRoman ? "Maharat" : "Mastery"),
         ],
         narration: overview,
       },
@@ -652,20 +657,27 @@ export function buildLocalBoardCourseFallback(
   language: string
 ): GeneratedCoursePayload | null {
   if (boardRef) {
-    const isBilingual = language !== "en";
     const isUr = language === "ur";
     const isRoman = language === "roman";
     const facts = buildChapterFacts(boardRef, language);
     const ch2Title =
       boardRef.syllabusOutline[1] ||
-      `${boardRef.subjectLabel} — Chapter 2 Core Concepts`;
+      (isUr
+        ? `${boardRef.subjectLabel} — دوسرا باب`
+        : isRoman
+          ? `${boardRef.subjectLabel} — Doosra Baab`
+          : `${boardRef.subjectLabel} — Chapter 2 Core Concepts`);
     const ch3Title =
       boardRef.syllabusOutline[2] ||
-      `${boardRef.subjectLabel} — Mid-Syllabus Units`;
+      (isUr
+        ? `${boardRef.subjectLabel} — اگلے ابواب`
+        : isRoman
+          ? `${boardRef.subjectLabel} — Aglay Chapters`
+          : `${boardRef.subjectLabel} — Mid-Syllabus Units`);
     const ch4Title = isUr
       ? `${boardRef.classLabel} — مکمل بورڈ امتحان دہرائی اور MCQs`
       : isRoman
-        ? `${boardRef.classLabel} — Board Exam Revision & MCQs`
+        ? `${boardRef.classLabel} — Board Exam Revision aur MCQs`
         : `${boardRef.classLabel} — Board Exam Revision & SLO Practice`;
 
     return {
@@ -692,7 +704,7 @@ export function buildLocalBoardCourseFallback(
               durationMin: 8,
               youtubeSearchQuery: boardRef.defaultYoutubeQueryEn,
               youtubeSearchQueryLocal: boardRef.defaultYoutubeQueryLocal,
-              englishOverview: isBilingual ? facts.englishOverview : undefined,
+              englishOverview: undefined,
               overview: facts.overview,
               keyPoints: facts.keyPoints,
               exampleTitle: facts.exampleTitle,
@@ -703,7 +715,7 @@ export function buildLocalBoardCourseFallback(
                   stepNumber: 1,
                   title: facts.lesson1Title,
                   visualType: "diagram",
-                  englishLine: isBilingual ? facts.lesson1Title : undefined,
+                  englishLine: undefined,
                   boardLines: [
                     boardRef.boardLabel,
                     boardRef.classLabel,
@@ -712,7 +724,7 @@ export function buildLocalBoardCourseFallback(
                   diagramNodes: [
                     boardRef.classLabel.slice(0, 26),
                     facts.lesson1Title.slice(0, 26),
-                    "Board Exam SLO",
+                    isUr ? "بورڈ امتحان ہدف" : isRoman ? "Board Exam Target" : "Board Exam SLO",
                   ],
                   narration: facts.overview,
                 },
@@ -724,7 +736,7 @@ export function buildLocalBoardCourseFallback(
                       ? "Ahem Nukaat aur Markazi Khayal"
                       : "Key Points & Core Theme",
                   visualType: "steps",
-                  englishLine: isBilingual ? facts.keyPoints[0] : undefined,
+                  englishLine: undefined,
                   boardLines: facts.keyPoints.slice(0, 3),
                   narration: facts.keyPoints.join(". "),
                 },
@@ -732,9 +744,7 @@ export function buildLocalBoardCourseFallback(
                   stepNumber: 3,
                   title: facts.exampleTitle,
                   visualType: "exercise",
-                  englishLine: isBilingual
-                    ? `Verify your understanding of ${facts.lesson1Title}`
-                    : undefined,
+                  englishLine: undefined,
                   boardLines: [facts.lesson1Title, boardRef.boardLabel],
                   narration: facts.exampleBody,
                   practicePrompt: {
@@ -743,12 +753,26 @@ export function buildLocalBoardCourseFallback(
                       : isRoman
                         ? `"${facts.lesson1Title}" kis class aur board ke syllabus ka hissa hai?`
                         : `Which curriculum includes "${facts.lesson1Title}"?`,
-                    options: [
-                      `${boardRef.classLabel} — ${boardRef.subjectLabel}`,
-                      "University PhD Research Track",
-                      "Primary Grade 1 Counting",
-                      "None of these",
-                    ],
+                    options: isUr
+                      ? [
+                          `${boardRef.classLabel} — ${boardRef.subjectLabel}`,
+                          "یونیورسٹی پی ایچ ڈی ریسرچ",
+                          "پرائمری جماعت اول گنتی",
+                          "ان میں سے کوئی نہیں",
+                        ]
+                      : isRoman
+                        ? [
+                            `${boardRef.classLabel} — ${boardRef.subjectLabel}`,
+                            "University PhD Research Track",
+                            "Primary Class 1 Ginti",
+                            "In mein se koi nahi",
+                          ]
+                        : [
+                            `${boardRef.classLabel} — ${boardRef.subjectLabel}`,
+                            "University PhD Research Track",
+                            "Primary Grade 1 Counting",
+                            "None of these",
+                          ],
                     correctIndex: 0,
                     explanation: facts.exampleBody,
                   },
@@ -829,9 +853,7 @@ export function buildLocalBoardCourseFallback(
               durationMin: 7,
               youtubeSearchQuery: `${boardRef.classLabel} ${ch2Title} lecture`,
               youtubeSearchQueryLocal: `${boardRef.classLabel} ${ch2Title} Urdu lecture`,
-              englishOverview: isBilingual
-                ? `${ch2Title} is the next official unit in ${boardRef.subjectLabel} (${boardRef.classLabel}).`
-                : undefined,
+              englishOverview: undefined,
               overview: isUr
                 ? `${ch2Title} ${boardRef.subjectLabel} (${boardRef.classLabel}) کا اگلا اہم سرکاری باب ہے۔ مکمل خلاصہ، اہم نکات اور بورڈ سوالات یہاں پڑھیں۔`
                 : isRoman
@@ -916,7 +938,11 @@ export function buildLocalBoardCourseFallback(
               keyPoints:
                 boardRef.syllabusOutline.slice(2, 6).length > 0
                   ? boardRef.syllabusOutline.slice(2, 6)
-                  : [ch3Title, boardRef.authoritativeContext],
+                  : isUr
+                    ? [ch3Title, `${boardRef.boardLabel} — ${boardRef.classLabel} کا اگلا باب`]
+                    : isRoman
+                      ? [ch3Title, `${boardRef.boardLabel} — ${boardRef.classLabel} ka agla baab`]
+                      : [ch3Title, boardRef.authoritativeContext],
               exampleTitle: isUr
                 ? "سرکاری ابواب کی ترتیب اور مشق"
                 : isRoman
@@ -1148,17 +1174,74 @@ export function buildLocalTranslatedLessonBundle(params: {
   );
   if (boardRef && (targetLang === "ur" || targetLang === "roman" || targetLang === "en")) {
     const facts = buildChapterFacts(boardRef, targetLang);
+    const localizedBoardQuiz =
+      targetLang === "ur"
+        ? [
+            {
+              id: params.quiz[0]?.id || "board-q1",
+              question: `"${facts.lesson1Title}" کس جماعت اور بورڈ کے سرکاری نصاب میں شامل ہے؟`,
+              options: [
+                `${boardRef.classLabel} — ${boardRef.boardLabel}`,
+                "ڈرائیونگ لائسنس گائیڈ",
+                "کوکنگ کورس",
+                "ان میں سے کوئی نہیں",
+              ],
+              correctIndex: 0,
+              explanation: facts.overview,
+            },
+            {
+              id: params.quiz[1]?.id || "board-q2",
+              question: `"${facts.lesson1Title}" کی امتحانی تیاری کے لیے سب سے اہم قدم کیا ہے؟`,
+              options: [
+                "خلاصہ، اہم الفاظ معنی اور مختصر سوالات تحریری مشق سے تیار کرنا",
+                "سبق پڑھے بغیر امتحان دینا",
+                "صرف عنوان دیکھ لینا",
+                "کوئی مشق نہ کرنا",
+              ],
+              correctIndex: 0,
+              explanation: facts.exampleBody,
+            },
+          ]
+        : targetLang === "roman"
+          ? [
+              {
+                id: params.quiz[0]?.id || "board-q1",
+                question: `"${facts.lesson1Title}" kis class aur board ke official syllabus mein shamil hai?`,
+                options: [
+                  `${boardRef.classLabel} — ${boardRef.boardLabel}`,
+                  "Driving License Guide",
+                  "Cooking Course",
+                  "In mein se koi nahi",
+                ],
+                correctIndex: 0,
+                explanation: facts.overview,
+              },
+              {
+                id: params.quiz[1]?.id || "board-q2",
+                question: `"${facts.lesson1Title}" ke board exam ki tayari ke liye sab se ahem step kya hai?`,
+                options: [
+                  "Khulasa, ahem alfaaz maani aur short questions likh kar tayyar karna",
+                  "Bina parhe paper dena",
+                  "Sirf title dekhna",
+                  "Koi mashq na karna",
+                ],
+                correctIndex: 0,
+                explanation: facts.exampleBody,
+              },
+            ]
+          : params.quiz;
+
     const slides = [
       {
         stepNumber: 1,
         title: facts.lesson1Title,
         visualType: "diagram" as const,
-        englishLine: targetLang !== "en" ? facts.lesson1Title : undefined,
+        englishLine: undefined,
         boardLines: facts.keyPoints.slice(0, 3),
         diagramNodes: [
           boardRef.classLabel.slice(0, 24),
           facts.lesson1Title.slice(0, 24),
-          "Board SLO",
+          targetLang === "ur" ? "بورڈ نصاب" : targetLang === "roman" ? "Board Syllabus" : "Board SLO",
         ],
         narration: facts.overview,
       },
@@ -1177,14 +1260,14 @@ export function buildLocalTranslatedLessonBundle(params: {
       lessonSummary: facts.overview.slice(0, 220),
       notes: {
         overview: facts.overview,
-        englishOverview: targetLang !== "en" ? facts.englishOverview : undefined,
+        englishOverview: undefined,
         keyPoints: facts.keyPoints,
         exampleTitle: facts.exampleTitle,
         exampleBody: facts.exampleBody,
         proTips: facts.proTips,
       },
       blackboardSlides: slides,
-      quiz: params.quiz,
+      quiz: localizedBoardQuiz,
       textbookChapter: {
         chapterTitle: facts.lesson1Title,
         authorOrSource: `${boardRef.boardLabel} · ${boardRef.classLabel}`,
@@ -1198,7 +1281,7 @@ export function buildLocalTranslatedLessonBundle(params: {
                 : targetLang === "roman"
                   ? "Mukammal Khulasa aur Wazahat"
                   : "Complete Summary & Overview",
-            englishText: targetLang !== "en" ? facts.englishOverview : undefined,
+            englishText: undefined,
             body: facts.overview,
             bullets: facts.keyPoints,
           },
@@ -1230,7 +1313,7 @@ export function buildLocalTranslatedLessonBundle(params: {
     };
   }
 
-  // 3. Localized educational teacher-style fallback when online AI translation is unavailable
+  // 3. Localized educational teacher-style fallback (pure target language, zero raw English leakage under ur/roman)
   const cleanTitle = params.lessonTitle;
   const baseSteps =
     params.keyPoints.length > 0
@@ -1238,22 +1321,51 @@ export function buildLocalTranslatedLessonBundle(params: {
       : [params.lessonSummary || cleanTitle];
 
   if (targetLang === "ur") {
-    const localizedSteps = baseSteps.map(
-      (pt, i) => `مرحلہ ${i + 1}: بنیادی اصول سمجھیں اور لاگو کریں — (${pt})`
-    );
-    const overviewUr = `اس سبق میں ہم "${cleanTitle}" کو اردو میں مرحلہ وار سیکھیں گے۔ اصل موضوع کی وضاحت: ${params.notesOverview}`;
-    const exerciseBodyUr = `عملی مشق: "${cleanTitle}" کے تمام مراحل (مرحلہ 1 سے مرحلہ ${localizedSteps.length} تک) خود کر کے دیکھیں۔ تفصیل: ${params.exampleBody || params.notesOverview}`;
+    const localizedSteps = [
+      `مرحلہ 1: "${cleanTitle}" کے بنیادی اصول اور مقصد کو آسان اردو میں سمجھیں۔`,
+      "مرحلہ 2: ضروری تیاری مکمل کریں اور ہر تصور کو ترتیب سے نوٹ کریں۔",
+      "مرحلہ 3: دی گئی عملی مثال کو خود حل کر کے تجربہ حاصل کریں۔",
+      "مرحلہ 4: اہم نکات دہرائیں اور نیچے دیے گئے کوئز سے خود کو جانچیں۔",
+    ];
+    const overviewUr = `اس سبق میں ہم "${cleanTitle}" کو بالکل آسان اردو میں مرحلہ وار سیکھیں گے۔ پہلے بنیادی تصور سمجھیں، پھر بصری خاکہ دیکھیں اور آخر میں عملی مشق مکمل کریں۔`;
+    const exerciseBodyUr = `عملی مشق: "${cleanTitle}" کے تمام مراحل (مرحلہ 1 سے مرحلہ 4 تک) ترتیب کے ساتھ خود کر کے دیکھیں اور اپنا نتیجہ چیک کریں۔`;
+    const quizUr = [
+      {
+        id: params.quiz[0]?.id || "ur-q1",
+        question: `"${cleanTitle}" سیکھنے کا سب سے مؤثر طریقہ کون سا ہے؟`,
+        options: [
+          "مرحلہ 1 سے ترتیب کے ساتھ سمجھ کر عملی مشق کرنا",
+          "بنیادی اصولوں کو نظر انداز کرنا",
+          "بغیر سمجھے رٹہ لگانا",
+          "مشق بالکل نہ کرنا",
+        ],
+        correctIndex: 0,
+        explanation: "مرحلہ وار سمجھ اور عملی مشق سے علم پختہ ہوتا ہے۔",
+      },
+      {
+        id: params.quiz[1]?.id || "ur-q2",
+        question: "سبق مکمل کرنے کے بعد مہارت برقرار رکھنے کے لیے کیا ضروری ہے؟",
+        options: [
+          "اہم نکات کی دہرائی اور باقاعدہ مشق",
+          "نوٹس بند کر کے بھول جانا",
+          "صرف عنوان پڑھ لینا",
+          "غلطیوں کو درست نہ کرنا",
+        ],
+        correctIndex: 0,
+        explanation: "مسلسل دہرائی اور عملی کام سے مہارت ہمیشہ تازہ رہتی ہے۔",
+      },
+    ];
 
     return {
-      courseTitle: `${params.courseTitle} (اردو)`,
+      courseTitle: `${params.courseTitle}`,
       subjectTag: params.subjectTag,
       lessonTitle: cleanTitle,
-      lessonSummary: `اس سبق میں "${cleanTitle}" کی مکمل مرحلہ وار وضاحت، بصری خاکہ اور عملی مشق شامل ہے۔`,
+      lessonSummary: `اس سبق میں "${cleanTitle}" کی مکمل مرحلہ وار وضاحت، بصری خاکہ اور عملی مشق اردو زبان میں شامل ہے۔`,
       notes: {
         overview: overviewUr,
-        englishOverview: params.notesOverview,
+        englishOverview: undefined,
         keyPoints: localizedSteps,
-        exampleTitle: "عملی مشق (Hands-On Exercise)",
+        exampleTitle: "عملی مشق اور تجربہ",
         exampleBody: exerciseBodyUr,
         proTips: buildDefaultProTips(cleanTitle, "ur"),
       },
@@ -1262,7 +1374,7 @@ export function buildLocalTranslatedLessonBundle(params: {
           stepNumber: 1,
           title: `${cleanTitle} — بنیادی خاکہ`,
           visualType: "diagram",
-          englishLine: cleanTitle,
+          englishLine: undefined,
           boardLines: localizedSteps.slice(0, 3),
           diagramNodes: [cleanTitle.slice(0, 24), "مرحلہ وار عمل", "عملی مہارت"],
           narration: overviewUr,
@@ -1275,11 +1387,7 @@ export function buildLocalTranslatedLessonBundle(params: {
           narration: exerciseBodyUr,
         },
       ],
-      quiz: params.quiz.map((q) => ({
-        ...q,
-        question: `سوال (اردو رہنمائی): ${q.question}`,
-        explanation: `وضاحت: ${q.explanation}`,
-      })),
+      quiz: quizUr,
       textbookChapter: {
         chapterTitle: cleanTitle,
         authorOrSource: params.courseTitle,
@@ -1288,12 +1396,12 @@ export function buildLocalTranslatedLessonBundle(params: {
         sections: [
           {
             heading: "تفصیلی وضاحت اور مرحلہ وار رہنمائی",
-            englishText: params.notesOverview,
+            englishText: undefined,
             body: overviewUr,
             bullets: localizedSteps,
           },
         ],
-        realLifeExamplesTitle: "عملی مشق (Practical Exercise)",
+        realLifeExamplesTitle: "عملی مشق اور مثال",
         realLifeExamplesBody: exerciseBodyUr,
         keyFormulasAndDefinitions: localizedSteps.slice(0, 3).map((pt, i) => ({
           term: `مرحلہ ${i + 1}`,
@@ -1301,7 +1409,7 @@ export function buildLocalTranslatedLessonBundle(params: {
         })),
         moralOrTheme: `اس باب "${cleanTitle}" کا مقصد اصولوں کو سمجھ کر عملی زندگی میں مہارت سے استعمال کرنا ہے۔`,
         revisionSummary: overviewUr,
-        practiceQuestions: params.quiz.slice(0, 3).map((q) => ({
+        practiceQuestions: quizUr.map((q) => ({
           question: q.question,
           answerHint: q.explanation,
         })),
@@ -1310,22 +1418,51 @@ export function buildLocalTranslatedLessonBundle(params: {
   }
 
   if (targetLang === "roman") {
-    const localizedSteps = baseSteps.map(
-      (pt, i) => `Qadam ${i + 1}: Buniyadi tareeqa samjhein aur practice karein — (${pt})`
-    );
-    const overviewRoman = `Is sabaq mein hum "${cleanTitle}" ko Roman Urdu mein qadam-ba-qadam seekhenge. Buniyadi wazahat: ${params.notesOverview}`;
-    const exerciseRoman = `Practical Mashq: "${cleanTitle}" ke tamam steps (Step 1 se Step ${localizedSteps.length} tak) khud apply kar ke dekhein. Tafseel: ${params.exampleBody || params.notesOverview}`;
+    const localizedSteps = [
+      `Qadam 1: "${cleanTitle}" ke buniyadi usool aur maqsad ko aasaan Roman Urdu mein samjhein.`,
+      "Qadam 2: Zaroori tayari mukammal karein aur har step ko tarteeb se note karein.",
+      "Qadam 3: Di gayi amli misaal aur practical mashq ko khud kar ke dekhein.",
+      "Qadam 4: Ahem nukaat dohraein aur neeche quiz solve kar ke apni samajh check karein.",
+    ];
+    const overviewRoman = `Is sabaq mein hum "${cleanTitle}" ko bilkul aasaan Roman Urdu mein qadam-ba-qadam seekhenge. Pehle buniyadi concept samjhein, phir diagram dekhein aur aakhir mein practical mashq karein.`;
+    const exerciseRoman = `Practical Mashq: "${cleanTitle}" ke tamam steps (Step 1 se Step 4 tak) tarteeb ke sath khud apply kar ke dekhein aur apna nateeja check karein.`;
+    const quizRoman = [
+      {
+        id: params.quiz[0]?.id || "roman-q1",
+        question: `"${cleanTitle}" seekhne ka sab se behtareen tareeqa kaun sa hai?`,
+        options: [
+          "Step 1 se tarteeb ke sath samajh kar practical mashq karna",
+          "Buniyadi usoolon ko nazar-andaz karna",
+          "Bina samjhe ratta lagana",
+          "Bilkul mashq na karna",
+        ],
+        correctIndex: 0,
+        explanation: "Qadam-ba-qadam samajh aur amli mashq se maharat pukhta hoti hai.",
+      },
+      {
+        id: params.quiz[1]?.id || "roman-q2",
+        question: "Sabaq mukammal karne ke baad maharat barqarar rakhne ke liye kya zaroori hai?",
+        options: [
+          "Ahem nukaat ki dohrai aur baqaida practice",
+          "Notes band kar ke bhool jana",
+          "Sirf title parh lena",
+          "Ghaltiyon ko durust na karna",
+        ],
+        correctIndex: 0,
+        explanation: "Musalsal dohrai aur practical istemal se ilm hamesha taza rehta hai.",
+      },
+    ];
 
     return {
-      courseTitle: `${params.courseTitle} (Roman Urdu)`,
+      courseTitle: `${params.courseTitle}`,
       subjectTag: params.subjectTag,
       lessonTitle: cleanTitle,
-      lessonSummary: `Is sabaq mein "${cleanTitle}" ki mukammal step-by-step wazahat, visual diagram aur practical mashq shamil hai.`,
+      lessonSummary: `Is sabaq mein "${cleanTitle}" ki mukammal step-by-step wazahat, visual diagram aur practical mashq Roman Urdu mein shamil hai.`,
       notes: {
         overview: overviewRoman,
-        englishOverview: params.notesOverview,
+        englishOverview: undefined,
         keyPoints: localizedSteps,
-        exampleTitle: "Amli Mashq (Practical Exercise)",
+        exampleTitle: "Amli Mashq aur Tajurba",
         exampleBody: exerciseRoman,
         proTips: buildDefaultProTips(cleanTitle, "roman"),
       },
@@ -1334,7 +1471,7 @@ export function buildLocalTranslatedLessonBundle(params: {
           stepNumber: 1,
           title: `${cleanTitle} — Buniyadi Khaka`,
           visualType: "diagram",
-          englishLine: cleanTitle,
+          englishLine: undefined,
           boardLines: localizedSteps.slice(0, 3),
           diagramNodes: [cleanTitle.slice(0, 24), "Step-by-Step", "Practical Skill"],
           narration: overviewRoman,
@@ -1347,11 +1484,7 @@ export function buildLocalTranslatedLessonBundle(params: {
           narration: exerciseRoman,
         },
       ],
-      quiz: params.quiz.map((q) => ({
-        ...q,
-        question: `Sawal: ${q.question}`,
-        explanation: `Wazahat: ${q.explanation}`,
-      })),
+      quiz: quizRoman,
       textbookChapter: {
         chapterTitle: cleanTitle,
         authorOrSource: params.courseTitle,
@@ -1360,12 +1493,12 @@ export function buildLocalTranslatedLessonBundle(params: {
         sections: [
           {
             heading: "Tafseeli Wazahat aur Step-by-Step Guide",
-            englishText: params.notesOverview,
+            englishText: undefined,
             body: overviewRoman,
             bullets: localizedSteps,
           },
         ],
-        realLifeExamplesTitle: "Amli Mashq (Practical Exercise)",
+        realLifeExamplesTitle: "Amli Mashq aur Misaal",
         realLifeExamplesBody: exerciseRoman,
         keyFormulasAndDefinitions: localizedSteps.slice(0, 3).map((pt, i) => ({
           term: `Step ${i + 1}`,
@@ -1373,7 +1506,7 @@ export function buildLocalTranslatedLessonBundle(params: {
         })),
         moralOrTheme: `Is sabaq "${cleanTitle}" ka maqsad buniyadi usoolon ko samajh kar rozmarra zindagi mein behtareen tareeqay se apply karna hai.`,
         revisionSummary: overviewRoman,
-        practiceQuestions: params.quiz.slice(0, 3).map((q) => ({
+        practiceQuestions: quizRoman.map((q) => ({
           question: q.question,
           answerHint: q.explanation,
         })),
@@ -1390,7 +1523,7 @@ export function buildLocalTranslatedLessonBundle(params: {
     lessonSummary: params.lessonSummary,
     notes: {
       overview: overviewDynamic,
-      englishOverview: targetLang !== "en" ? params.notesOverview : undefined,
+      englishOverview: undefined,
       keyPoints: baseSteps,
       exampleTitle: params.exampleTitle,
       exampleBody: params.exampleBody,
@@ -1417,7 +1550,7 @@ export function buildLocalTranslatedLessonBundle(params: {
       sections: [
         {
           heading: cleanTitle,
-          englishText: targetLang !== "en" ? params.notesOverview : undefined,
+          englishText: undefined,
           body: overviewDynamic,
           bullets: baseSteps,
         },

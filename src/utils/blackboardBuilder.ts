@@ -41,7 +41,6 @@ export function getLessonBlackboardSlides(
   lesson: Lesson,
   language: Language
 ): BlackboardSlide[] {
-  const isBilingual = language !== "en";
   let baseSlides: BlackboardSlide[] | undefined;
 
   if (lesson.blackboard) {
@@ -66,12 +65,12 @@ export function getLessonBlackboardSlides(
       stepNumber: baseSlides.length + 1,
       title:
         language === "ur"
-          ? "انٹرایکٹو بورڈ مشق (Practice)"
+          ? "انٹرایکٹو بورڈ مشق"
           : language === "roman"
-            ? "Interactive Board Mashq (Practice)"
+            ? "Interactive Board Mashq"
             : "Interactive Board Exercise",
       visualType: "exercise",
-      englishLine: isBilingual ? firstQuiz.question.en : undefined,
+      englishLine: undefined,
       boardLines: [getText(firstQuiz.question, language)],
       narration: getText(firstQuiz.question, language),
       practicePrompt: {
@@ -86,18 +85,18 @@ export function getLessonBlackboardSlides(
 
   const title = getText(lesson.title, language);
   const notes = getLessonNotes(lesson.notes, language);
-  const notesEn = lesson.notes.en;
 
   const slides: BlackboardSlide[] = [
     {
       stepNumber: 1,
       title,
       visualType: "diagram",
-      englishLine: isBilingual ? lesson.title.en : undefined,
+      englishLine: undefined,
       boardLines: splitToBoardLines(notes.overview, 3),
       diagramNodes: [
         title.slice(0, 26),
-        notes.keyPoints[0]?.slice(0, 26) ?? "Concept",
+        notes.keyPoints[0]?.slice(0, 26) ??
+          (language === "ur" ? "تصور" : language === "roman" ? "Tasawwur" : "Concept"),
         notes.exampleTitle.slice(0, 26),
       ],
       narration: notes.overview,
@@ -110,7 +109,7 @@ export function getLessonBlackboardSlides(
       stepNumber: slides.length + 1,
       title: `${idx + 1}. ${point.split(/[:.—-]/)[0].trim().slice(0, 46)}`,
       visualType: vType,
-      englishLine: isBilingual ? notesEn.keyPoints[idx] : undefined,
+      englishLine: undefined,
       boardLines: splitToBoardLines(point, 3),
       diagramNodes:
         vType === "diagram"
@@ -128,7 +127,7 @@ export function getLessonBlackboardSlides(
     stepNumber: slides.length + 1,
     title: notes.exampleTitle,
     visualType: detectVisualType(notes.exampleBody),
-    englishLine: isBilingual ? notesEn.exampleBody.slice(0, 140) : undefined,
+    englishLine: undefined,
     boardLines: splitToBoardLines(notes.exampleBody, 4),
     narration: `${notes.exampleTitle}. ${notes.exampleBody}`,
   });
@@ -141,10 +140,10 @@ export function getLessonBlackboardSlides(
         language === "ur"
           ? "بورڈ پریکٹس سوال"
           : language === "roman"
-            ? "Interactive Board Practice"
+            ? "Board Practice Sawal"
             : "Quick Practice Check",
       visualType: "exercise",
-      englishLine: isBilingual ? q.question.en : undefined,
+      englishLine: undefined,
       boardLines: [getText(q.question, language)],
       narration: getText(q.question, language),
       practicePrompt: {

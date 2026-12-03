@@ -206,6 +206,11 @@ export function LearnLanguageSection({ language }: LearnLanguageSectionProps) {
       return;
     }
 
+    if (typeof window === "undefined") {
+      setMicError(copy.tutorVoiceUnsupported);
+      return;
+    }
+
     const win = window as unknown as {
       SpeechRecognition?: new () => SpeechRecognitionInstance;
       webkitSpeechRecognition?: new () => SpeechRecognitionInstance;
