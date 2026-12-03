@@ -13,13 +13,17 @@ import {
   Loader2,
   Sparkles,
 } from "lucide-react";
-import { Language, TextbookChapter } from "../types/education";
+import { CategoryId, Language, TextbookChapter } from "../types/education";
 import { getUiCopy } from "../data/translations";
 import { getWorldLanguage } from "../data/languages";
+import { resolveStepVisualAsset } from "../utils/topicImages";
+import { SafeTopicImage } from "./SafeTopicImage";
 
 interface LessonTextbookSectionProps {
   language: Language;
   chapter: TextbookChapter;
+  subjectTag?: string;
+  categoryId?: CategoryId;
   isGenerating: boolean;
   isSavedOffline: boolean;
   onToggleSaveOffline: () => void;
@@ -35,6 +39,8 @@ const FONT_SIZE_CLASSES = [
 export function LessonTextbookSection({
   language,
   chapter,
+  subjectTag = "",
+  categoryId = "school",
   isGenerating,
   isSavedOffline,
   onToggleSaveOffline,
@@ -179,59 +185,82 @@ export function LessonTextbookSection({
 
       {/* Detailed Concept Explanation Sections (Teacher-Style Bilingual vs Pure English) */}
       <div className="space-y-6">
-        {chapter.sections.map((section, idx) => (
-          <article key={idx} className="space-y-3">
-            <h3 className="text-lg sm:text-xl font-bold text-[#0f2942] border-s-4 border-emerald-600 ps-3">
-              {section.heading}
-            </h3>
+        {chapter.sections.map((section, idx) => {
+          const sectionVisual = resolveStepVisualAsset(
+            `${section.heading} ${section.body}`,
+            chapter.chapterTitle,
+            subjectTag,
+            categoryId,
+            idx
+          );
+          return (
+            <article key={idx} className="space-y-3">
+              <h3 className="text-lg sm:text-xl font-bold text-[#0f2942] border-s-4 border-emerald-600 ps-3">
+                {section.heading}
+              </h3>
 
-            {isBilingual && section.englishText && (
-              <div
-                dir="ltr"
-                className="rounded-xl bg-slate-50 border border-slate-200 p-3.5 sm:p-4 space-y-1 text-left"
-              >
-                <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                  {copy.bilingualOriginalEnglishLabel}
-                </p>
-                <p
-                  className={`text-slate-900 whitespace-pre-line font-medium ${bodyFontClass}`}
-                >
-                  {section.englishText}
-                </p>
+              <div className="grid grid-cols-1 md:grid-cols-[1fr_200px] gap-4 items-start">
+                <div className="space-y-3 min-w-0">
+                  {isBilingual && section.englishText && (
+                    <div
+                      dir="ltr"
+                      className="rounded-xl bg-slate-50 border border-slate-200 p-3.5 sm:p-4 space-y-1 text-left"
+                    >
+                      <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                        {copy.bilingualOriginalEnglishLabel}
+                      </p>
+                      <p
+                        className={`text-slate-900 whitespace-pre-line font-medium ${bodyFontClass}`}
+                      >
+                        {section.englishText}
+                      </p>
+                    </div>
+                  )}
+
+                  <div className="space-y-1">
+                    {isBilingual && section.englishText && (
+                      <p className="text-[11px] font-bold text-emerald-700">
+                        {copy.bilingualTeacherExplainLabel}
+                      </p>
+                    )}
+                    <p
+                      className={`text-slate-800 whitespace-pre-line ${bodyFontClass}`}
+                    >
+                      {section.body}
+                    </p>
+                  </div>
+
+                  {section.bullets && section.bullets.length > 0 && (
+                    <ul className="space-y-1.5 pt-1 ps-2">
+                      {section.bullets.map((bullet, bIdx) => (
+                        <li
+                          key={bIdx}
+                          className={`flex items-start gap-2.5 text-slate-800 ${bodyFontClass}`}
+                        >
+                          <span
+                            aria-hidden="true"
+                            className="w-2 h-2 rounded-full bg-emerald-600 shrink-0 mt-2.5"
+                          />
+                          <span>{bullet}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+
+                <div className="aspect-[4/3] w-full rounded-xl overflow-hidden border border-amber-200/80 bg-white shadow-xs">
+                  <SafeTopicImage
+                    src={sectionVisual.src}
+                    fallbackSrc={sectionVisual.fallbackSrc}
+                    alt={`${section.heading} — ${chapter.chapterTitle}`}
+                    fallbackLabel={section.heading}
+                    className="w-full h-full object-cover"
+                  />
+                </div>
               </div>
-            )}
-
-            <div className="space-y-1">
-              {isBilingual && section.englishText && (
-                <p className="text-[11px] font-bold text-emerald-700">
-                  {copy.bilingualTeacherExplainLabel}
-                </p>
-              )}
-              <p
-                className={`text-slate-800 whitespace-pre-line ${bodyFontClass}`}
-              >
-                {section.body}
-              </p>
-            </div>
-
-            {section.bullets && section.bullets.length > 0 && (
-              <ul className="space-y-1.5 pt-1 ps-2">
-                {section.bullets.map((bullet, bIdx) => (
-                  <li
-                    key={bIdx}
-                    className={`flex items-start gap-2.5 text-slate-800 ${bodyFontClass}`}
-                  >
-                    <span
-                      aria-hidden="true"
-                      className="w-2 h-2 rounded-full bg-emerald-600 shrink-0 mt-2.5"
-                    />
-                    <span>{bullet}</span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </article>
-        ))}
+            </article>
+          );
+        })}
       </div>
 
       {/* Key Textbook Paragraphs — English & Selected Language Translation */}

@@ -14,8 +14,10 @@ import {
   buildInstantTopicGallery,
   detectTopicVisualTheme,
   fetchTopicGalleryPhotos,
+  resolveStepVisualAsset,
   TopicGalleryItem,
 } from "../utils/topicImages";
+import { SafeTopicImage } from "./SafeTopicImage";
 
 interface LessonVisualDiagramsProps {
   language: Language;
@@ -1617,36 +1619,56 @@ export function LessonVisualDiagrams({
       {/* Step-by-Step Visual Flow Cards */}
       {blackboardSlides.length > 0 && (
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-          {blackboardSlides.slice(0, 3).map((slide, idx) => (
-            <button
-              key={`${slide.stepNumber}-${idx}`}
-              type="button"
-              onClick={() =>
-                handleHearConcept(
-                  `${slide.title}. ${slide.narration || slide.boardLines.join(". ")}`
-                )
-              }
-              className="text-start rounded-xl bg-emerald-50/70 hover:bg-emerald-50 border border-emerald-200 p-3.5 space-y-1.5 transition-colors"
-            >
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] font-bold text-[#0f2942] tabular-nums">
-                  {copy.stepLabel} {slide.stepNumber || idx + 1}
-                </span>
-                <Volume2
-                  className="w-3.5 h-3.5 text-emerald-700 shrink-0"
-                  aria-hidden="true"
-                />
-              </div>
-              <p className="text-xs sm:text-sm font-bold text-[#0f2942] leading-snug">
-                {slide.title}
-              </p>
-              {slide.boardLines[0] && (
-                <p className="text-xs text-slate-700 leading-relaxed line-clamp-2">
-                  {slide.boardLines[0]}
-                </p>
-              )}
-            </button>
-          ))}
+          {blackboardSlides.slice(0, 3).map((slide, idx) => {
+            const slideVisual = resolveStepVisualAsset(
+              `${slide.title} ${slide.boardLines.join(" ")}`,
+              lessonTitle,
+              subjectTag,
+              categoryId,
+              idx
+            );
+            return (
+              <button
+                key={`${slide.stepNumber}-${idx}`}
+                type="button"
+                onClick={() =>
+                  handleHearConcept(
+                    `${slide.title}. ${slide.narration || slide.boardLines.join(". ")}`
+                  )
+                }
+                className="text-start rounded-xl bg-emerald-50/70 hover:bg-emerald-50 border border-emerald-200 overflow-hidden flex flex-col transition-colors"
+              >
+                <div className="aspect-[16/9] w-full bg-slate-100 overflow-hidden border-b border-emerald-200/80">
+                  <SafeTopicImage
+                    src={slideVisual.src}
+                    fallbackSrc={slideVisual.fallbackSrc}
+                    alt={`${slide.title} — ${lessonTitle}`}
+                    fallbackLabel={slide.title}
+                    className="w-full h-full object-cover"
+                  />
+                </div>
+                <div className="p-3.5 space-y-1.5 flex-1 w-full">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-bold text-[#0f2942] tabular-nums">
+                      {copy.stepLabel} {slide.stepNumber || idx + 1}
+                    </span>
+                    <Volume2
+                      className="w-3.5 h-3.5 text-emerald-700 shrink-0"
+                      aria-hidden="true"
+                    />
+                  </div>
+                  <p className="text-xs sm:text-sm font-bold text-[#0f2942] leading-snug">
+                    {slide.title}
+                  </p>
+                  {slide.boardLines[0] && (
+                    <p className="text-xs text-slate-700 leading-relaxed line-clamp-2">
+                      {slide.boardLines[0]}
+                    </p>
+                  )}
+                </div>
+              </button>
+            );
+          })}
         </div>
       )}
 

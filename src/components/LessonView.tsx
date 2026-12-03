@@ -69,6 +69,8 @@ import {
   getSafeYouTubeThumbUrl,
   sanitizeDisplayName,
 } from "../utils/security";
+import { resolveStepVisualAsset } from "../utils/topicImages";
+import { SafeTopicImage } from "./SafeTopicImage";
 import { LessonVisualDiagrams } from "./LessonVisualDiagrams";
 import { LessonTextbookSection } from "./LessonTextbookSection";
 
@@ -1298,16 +1300,38 @@ export function LessonView({
           </div>
         </div>
 
-        {/* Selected-language main explanation FIRST */}
-        <div className="space-y-1.5">
-          {isBilingual && (
-            <p className="text-[11px] font-bold text-emerald-700">
-              {copy.bilingualTeacherExplainLabel}
+        {/* Selected-language main explanation FIRST alongside a topic visual */}
+        <div className="grid grid-cols-1 md:grid-cols-[1fr_210px] gap-4 items-center">
+          <div className="space-y-1.5">
+            {isBilingual && (
+              <p className="text-[11px] font-bold text-emerald-700">
+                {copy.bilingualTeacherExplainLabel}
+              </p>
+            )}
+            <p className="text-base sm:text-[17px] text-slate-800 leading-relaxed">
+              {notes.overview}
             </p>
-          )}
-          <p className="text-base sm:text-[17px] text-slate-800 leading-relaxed">
-            {notes.overview}
-          </p>
+          </div>
+          {(() => {
+            const overviewVisual = resolveStepVisualAsset(
+              `${lessonTitle} ${notes.overview}`,
+              lessonTitle,
+              subjectTag,
+              course.categoryId,
+              0
+            );
+            return (
+              <div className="aspect-[4/3] w-full rounded-xl overflow-hidden border border-slate-200 bg-slate-100 shadow-xs">
+                <SafeTopicImage
+                  src={overviewVisual.src}
+                  fallbackSrc={overviewVisual.fallbackSrc}
+                  alt={`${lessonTitle} — ${copy.offlineNotesHeading}`}
+                  fallbackLabel={lessonTitle}
+                  className="w-full h-full object-cover"
+                />
+              </div>
+            );
+          })()}
         </div>
 
         {/* Optional compact English study reference when in bilingual mode */}
@@ -1325,23 +1349,43 @@ export function LessonView({
           </div>
         )}
 
-        {/* Numbered Step 1 onwards guide in the selected language */}
+        {/* Numbered Step 1 onwards guide in the selected language with step-aligned visuals */}
         <div className="space-y-3 pt-2 border-t border-slate-100">
           <h3 className="text-sm sm:text-base font-bold text-emerald-800">
             {copy.stepGuideHeading}
           </h3>
           <ol className="space-y-3">
-            {notes.keyPoints.map((point, idx) => (
-              <li
-                key={idx}
-                className="rounded-xl bg-slate-50/80 border border-slate-200/80 p-3.5 flex items-start gap-3 text-base text-slate-800 leading-relaxed"
-              >
-                <span className="px-2.5 py-1 rounded-lg bg-[#0f2942] text-white text-xs font-bold shrink-0 mt-0.5 tabular-nums whitespace-nowrap">
-                  {copy.stepLabel} {idx + 1}
-                </span>
-                <span className="flex-1">{point}</span>
-              </li>
-            ))}
+            {notes.keyPoints.map((point, idx) => {
+              const stepVisual = resolveStepVisualAsset(
+                point,
+                lessonTitle,
+                subjectTag,
+                course.categoryId,
+                idx
+              );
+              return (
+                <li
+                  key={idx}
+                  className="rounded-xl bg-slate-50/80 border border-slate-200/80 p-3.5 flex flex-col sm:flex-row sm:items-start gap-3.5 text-base text-slate-800 leading-relaxed"
+                >
+                  <div className="flex items-start gap-3 flex-1 min-w-0">
+                    <span className="px-2.5 py-1 rounded-lg bg-[#0f2942] text-white text-xs font-bold shrink-0 mt-0.5 tabular-nums whitespace-nowrap">
+                      {copy.stepLabel} {idx + 1}
+                    </span>
+                    <span className="flex-1 min-w-0">{point}</span>
+                  </div>
+                  <div className="w-full sm:w-36 aspect-[4/3] rounded-lg overflow-hidden border border-slate-200 bg-white shrink-0">
+                    <SafeTopicImage
+                      src={stepVisual.src}
+                      fallbackSrc={stepVisual.fallbackSrc}
+                      alt={`${copy.stepLabel} ${idx + 1} — ${lessonTitle}`}
+                      fallbackLabel={`${copy.stepLabel} ${idx + 1}`}
+                      className="w-full h-full object-cover"
+                    />
+                  </div>
+                </li>
+              );
+            })}
           </ol>
         </div>
       </section>
@@ -1388,33 +1432,56 @@ export function LessonView({
           </button>
         </div>
 
-        {/* Real-World Practical Exercise Card with Numbered Action Steps */}
-        <div className="rounded-xl bg-white border border-emerald-200/90 p-4 sm:p-5 space-y-3">
-          <div className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-800">
-            <Lightbulb className="w-4 h-4 text-amber-500 shrink-0" aria-hidden="true" />
-            <span>
-              {copy.practicalExerciseLabel} · {notes.exampleTitle}
-            </span>
+        {/* Real-World Practical Exercise Card with Numbered Action Steps + Visual */}
+        <div className="rounded-xl bg-white border border-emerald-200/90 p-4 sm:p-5 grid grid-cols-1 md:grid-cols-[210px_1fr] gap-4 items-start">
+          {(() => {
+            const practicalVisual = resolveStepVisualAsset(
+              `${notes.exampleTitle} ${notes.exampleBody}`,
+              lessonTitle,
+              subjectTag,
+              course.categoryId,
+              1
+            );
+            return (
+              <div className="aspect-[4/3] w-full rounded-xl overflow-hidden border border-emerald-200 bg-slate-100">
+                <SafeTopicImage
+                  src={practicalVisual.src}
+                  fallbackSrc={practicalVisual.fallbackSrc}
+                  alt={`${notes.exampleTitle} — ${lessonTitle}`}
+                  fallbackLabel={notes.exampleTitle}
+                  className="w-full h-full object-cover"
+                />
+              </div>
+            );
+          })()}
+
+          <div className="space-y-3 min-w-0">
+            <div className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-800">
+              <Lightbulb className="w-4 h-4 text-amber-500 shrink-0" aria-hidden="true" />
+              <span>
+                {copy.practicalExerciseLabel} · {notes.exampleTitle}
+              </span>
+            </div>
+            {practicalSteps.length > 1 ? (
+              <ol className="space-y-2.5">
+                {practicalSteps.map((stepText, pIdx) => (
+                  <li
+                    key={pIdx}
+                    className="flex items-start gap-2.5 text-sm sm:text-base text-slate-800 leading-relaxed font-medium"
+                  >
+                    <span className="px-2 py-0.5 rounded-md bg-emerald-600 text-white text-xs font-bold shrink-0 mt-0.5 tabular-nums">
+                      {pIdx + 1}
+                    </span>
+                    <span>{stepText}</span>
+                  </li>
+                ))}
+              </ol>
+            ) : (
+              <p className="text-sm sm:text-base text-slate-800 leading-relaxed whitespace-pre-line font-medium">
+                {notes.exampleBody}
+              </p>
+            )}
           </div>
-          {practicalSteps.length > 1 ? (
-            <ol className="space-y-2.5">
-              {practicalSteps.map((stepText, pIdx) => (
-                <li
-                  key={pIdx}
-                  className="flex items-start gap-2.5 text-sm sm:text-base text-slate-800 leading-relaxed font-medium"
-                >
-                  <span className="px-2 py-0.5 rounded-md bg-emerald-600 text-white text-xs font-bold shrink-0 mt-0.5 tabular-nums">
-                    {pIdx + 1}
-                  </span>
-                  <span>{stepText}</span>
-                </li>
-              ))}
-            </ol>
-          ) : (
-            <p className="text-sm sm:text-base text-slate-800 leading-relaxed whitespace-pre-line font-medium">
-              {notes.exampleBody}
-            </p>
-          )}
         </div>
 
         {/* Pro Tips Card */}
@@ -1443,6 +1510,8 @@ export function LessonView({
       <LessonTextbookSection
         language={language}
         chapter={textbookChapter}
+        subjectTag={subjectTag}
+        categoryId={course.categoryId}
         isGenerating={isGeneratingTextbook || isTranslatingLesson}
         isSavedOffline={isSavedOffline}
         onToggleSaveOffline={() =>

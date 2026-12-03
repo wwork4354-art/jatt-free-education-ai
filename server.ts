@@ -1916,71 +1916,154 @@ async function startServer() {
   >();
   const TOPIC_IMAGE_TTL_MS = 30 * 60 * 1000;
 
+  // Always blocked unconditionally across EVERY subject (NSFW, reproductive, explicit human anatomy)
+  const ALWAYS_BLOCKED_IMAGE_RE =
+    /\b(reproductive|reproduction|pelvis|pelvic|vulva|vagina|vaginal|penis|penile|genital|genitalia|scrotum|testicle|testes|clitoris|phallus|pubic|uterus|uterine|ovary|ovaries|cervix|perineum|groin|nudity|nude|naked|nsfw|erotic|porn|pornography|fetish|sexual|sexuality|coitus|intercourse|breast|breasts|mammary|nipple|buttock|buttocks|anus|anal|rectum|prostate|fetus|embryo|placenta|gynecology|gynecological|urology|obstetric|circumcision|human_body|grays_anatomy|gray's_anatomy)\b/i;
+
+  // Blocked unless the subject is Biology (and even then, non-explicit plant/cell biology only)
+  const MEDICAL_ANATOMY_BLOCKED_RE =
+    /\b(anatomy|anatomical|medical|medicine|organ|organs|surgery|surgical|clinical|pathology|pathological|cadaver|autopsy|corpse|skeleton|skeletal|dissection|radiograph|x-ray|ultrasound|lesion|wound|tumor|cancer|carcinoma|disease|syndrome|diagnosis|hospital|symptom|dermatology|cardiology|neurology|gastrointestinal|viscera|torso|abdomen|thorax|histology|obstetrics|patient)\b/i;
+
+  const URDU_ROMAN_TOKEN_MAP: Array<[RegExp, string]> = [
+    [/\b(mehndi|mehendi|henna)\b|مہندی|حنا/gi, "mehndi henna hand design"],
+    [/\b(cone|nok|tip)\b|کون|نوک/gi, "henna cone art"],
+    [/\b(bridal|dulhan)\b|دلہن/gi, "bridal traditional craft"],
+    [/\b(makeup|parlor|parlour|shringar|foundation|eyeshadow|lipstick|blush|contour|highlighter|facial|ctm|brush)\b|میک\s*اپ|پارلر|بیوٹی|برش/gi, "cosmetic makeup brushes palette"],
+    [/\b(salon|hair|manicure|pedicure|hygiene|clean)\b|بال|صفائی/gi, "hair salon styling mirror"],
+    [/\b(silai|sewing|tailor|stitching|cutting|kurti|kameez|shalwar|fabric|kapra)\b|سلائی|درزی|کٹنگ|کپڑا/gi, "sewing tailoring fabric"],
+    [/\b(kadhai|embroidery)\b|کڑھائی/gi, "hand embroidery needlework"],
+    [/\b(cooking|baking|pakwan|recipe|kitchen|khana|masala|cake)\b|کھانا|کوکنگ|بیکنگ|باورچی/gi, "culinary cooking kitchen food"],
+    [/\b(electricity|circuit|current|voltage|bulb|battery|bijli|wire)\b|بجلی|سرکٹ|تار/gi, "electrical circuit battery physics"],
+    [/\b(physics|force|motion|newton|gravity|prism|light|optics|wave|energy|quwat|harakat)\b|فزکس|قوت|حرکت|روشنی/gi, "physics laboratory optics experiment"],
+    [/\b(chemistry|atom|molecule|acid|base|reaction|kimiya|tezab)\b|کیمسٹری|ایٹم|تیزاب/gi, "chemistry laboratory glassware"],
+    [/\b(biology|botany|plant|leaf|photosynthesis|microscope|cell|pauda|poda|khaliya)\b|بائیولوجی|پودا|پودے|خلیہ/gi, "botany plant leaf microscope"],
+    [/\b(math|mathematics|algebra|geometry|triangle|fraction|equation|riyazi|hisab)\b|ریاضی|حساب|مثلث|الجبر|کسور/gi, "mathematics geometry ruler compass"],
+    [/\b(coding|programming|python|javascript|html|css|computer|software|algorithm|loop|database|web)\b|کوڈنگ|کمپیوٹر/gi, "computer programming laptop code"],
+    [/\b(freelancing|graphic|design|photoshop|canva|typing|office)\b|فری\s*لانسنگ|گرافک/gi, "graphic design workstation laptop"],
+    [/\b(button\s*button|richard\s*matheson|short\s*story|novel|poetry|nazam|literature|essay|letter|grammar|english|urdu)\b|انگریزی|اردو|شاعری|نظم|کہانی|کتاب/gi, "classic literature book library study"],
+    [/\b(tajweed|quran|islamiat|history|geography|civics|law|constitutional)\b|قرآن|تجوید|تاریخ|جغرافیہ|قانون/gi, "library books architecture study"],
+  ];
+
   function normalizeVisualSearchQuery(rawQuery: string, rawSubject: string): string {
     const combined = `${rawQuery} ${rawSubject}`
       .replace(/[^\p{L}\p{N}\s-]/gu, " ")
       .replace(/\s+/g, " ")
       .trim();
 
-    const replacements: Array<[RegExp, string]> = [
-      [/\b(dulhan|bridal|parlor|parlour|shringar)\b|دلہن|میک\s*اپ|پارلر/gi, "bridal makeup beauty"],
-      [/\b(mehndi|mehendi|henna)\b|مہندی|حنا/gi, "henna mehndi art"],
-      [/\b(silai|kadhai|tailor|kurti|kameez|stitching)\b|سلائی|کڑھائی|درزی/gi, "sewing tailoring embroidery"],
-      [/\b(bijli|current|voltage|circuit|physics|quwat|harakat)\b|فزکس|بجلی|قوت/gi, "physics laboratory electricity"],
-      [/\b(pauda|poda|photosynthesis|nabatat|biology|khaliya|cell)\b|پودا|خلیہ|بائیولوجی/gi, "plant leaf cell biology microscope"],
-      [/\b(kimiya|chemistry|atom|molecule|tezab|acid)\b|کیمسٹری|ایٹم/gi, "chemistry laboratory glassware molecules"],
-      [/\b(riyazi|hisab|math|geometry|triangle|fraction|algebra)\b|ریاضی|مثلث|حساب/gi, "mathematics geometry"],
-      [/\b(button\s*button|richard\s*matheson|short\s*story)\b/gi, "classic literature book reading"],
-      [/\b(pakwan|cooking|baking|recipe|kitchen)\b|کھانا|کوکنگ/gi, "culinary cooking kitchen"],
-      [/\b(coding|python|javascript|html|computer|programming|software)\b|کوڈنگ|کمپیوٹر/gi, "computer programming code"],
-      [/\b(english|grammar|spoken|tenses|urdu|poetry|nazam)\b|اردو|انگریزی|شاعری/gi, "books classroom study"],
-    ];
-
-    for (const [pattern, mapped] of replacements) {
+    const matchedKeywords: string[] = [];
+    for (const [pattern, mapped] of URDU_ROMAN_TOKEN_MAP) {
       if (pattern.test(combined)) {
-        return mapped;
+        matchedKeywords.push(mapped);
       }
+      if (matchedKeywords.length >= 2) break;
     }
 
-    // Extract clean Latin/ASCII keywords if present, else fallback to subject/topic text
+    if (matchedKeywords.length > 0) {
+      return matchedKeywords.join(" ").slice(0, 90);
+    }
+
+    // Keep only safe Latin study words (filtering out ambiguous single words like "cone" or "tip")
+    const stopWords = new Set([
+      "cone",
+      "tip",
+      "tips",
+      "organ",
+      "body",
+      "part",
+      "parts",
+      "step",
+      "lesson",
+      "chapter",
+      "unit",
+      "class",
+      "first",
+      "year",
+    ]);
     const asciiWords = combined
       .split(/\s+/)
-      .filter((w) => /^[a-zA-Z0-9-]{2,}$/.test(w))
+      .filter((w) => /^[a-zA-Z0-9-]{3,}$/.test(w) && !stopWords.has(w.toLowerCase()))
       .slice(0, 5);
 
     if (asciiWords.length >= 1) {
       return asciiWords.join(" ");
     }
-    return combined.slice(0, 80) || "education classroom science";
+    return "education classroom study books";
   }
 
-  function isCleanWikimediaPhotoUrl(url: string, title: string): boolean {
+  function isSafeWikimediaResult(
+    url: string,
+    title: string,
+    categories: Array<{ title?: string }>,
+    isBiologySubject: boolean,
+    width?: number,
+    height?: number
+  ): boolean {
     if (!url.startsWith("https://upload.wikimedia.org/")) return false;
-    const lowerUrl = url.toLowerCase();
-    const lowerTitle = title.toLowerCase();
+    if (typeof width === "number" && width < 200) return false;
+    if (typeof height === "number" && height < 140) return false;
+
+    const decodedUrl = (() => {
+      try {
+        return decodeURIComponent(url);
+      } catch {
+        return url;
+      }
+    })();
+
+    const categoryText = categories.map((c) => c?.title ?? "").join(" ");
+    const inspectText = `${title} ${decodedUrl} ${categoryText}`
+      .replace(/[_-]+/g, " ")
+      .toLowerCase();
+
     if (
-      /\.(svg|tif|tiff|ogg|ogv|webm|pdf)(?:\?|$)/i.test(lowerUrl) ||
-      /(commons-logo|wiki-logo|ambox|crystal_clear|question_book|padlock|flag_of_|coat_of_arms|emblem_of_|disambig|stub|icon)/i.test(
-        lowerUrl
+      /\.(svg|tif|tiff|ogg|ogv|webm|pdf)(?:\?|$)/i.test(url) ||
+      /(commons-logo|wiki-logo|ambox|crystal clear|question book|padlock|flag of|coat of arms|emblem of|disambig|stub|icon|wikidata)/i.test(
+        inspectText
       ) ||
-      /(list of|disambiguation|logo|flag of)/i.test(lowerTitle)
+      /\b(list of|disambiguation|logo|flag of)\b/i.test(title)
     ) {
       return false;
     }
+
+    // Never allow explicit / reproductive / NSFW human body results
+    if (ALWAYS_BLOCKED_IMAGE_RE.test(inspectText)) {
+      return false;
+    }
+
+    // Block all medical & human anatomy results when subject is NOT Biology
+    if (!isBiologySubject && MEDICAL_ANATOMY_BLOCKED_RE.test(inspectText)) {
+      return false;
+    }
+
+    // Even for Biology, block human medical/clinical anatomy diagrams so only safe botanical/microscope/nature photos appear
+    if (
+      isBiologySubject &&
+      /\b(human anatomy|medical|surgery|clinical|cadaver|autopsy|pathology|radiograph|x-ray|hospital|disease)\b/i.test(
+        inspectText
+      )
+    ) {
+      return false;
+    }
+
     return true;
   }
 
   app.get("/api/topic-images", async (req, res) => {
     try {
-      const rawTopic = sanitizeServerText(req.query.q, 120);
-      const rawSubject = sanitizeServerText(req.query.subject, 60);
+      const rawTopic = sanitizeServerText(req.query.q, 140);
+      const rawSubject = sanitizeServerText(req.query.subject, 80);
       if (!rawTopic && !rawSubject) {
         res.json({ images: [] });
         return;
       }
 
+      const isBiologySubject =
+        /\b(biology|botany|zoology|cell\s*biology|photosynthesis|genetics|ecology|microbiology|plant)\b|بائیولوجی|حیاتیات|نباتات/i.test(
+          `${rawTopic} ${rawSubject}`
+        );
+
       const searchTerm = normalizeVisualSearchQuery(rawTopic, rawSubject);
-      const cacheKey = searchTerm.toLowerCase();
+      const cacheKey = `v4:${isBiologySubject ? "bio" : "safe"}:${searchTerm.toLowerCase()}`;
       const cached = TOPIC_IMAGE_CACHE.get(cacheKey);
       if (cached && Date.now() - cached.ts < TOPIC_IMAGE_TTL_MS) {
         res.json({ images: cached.images });
@@ -1988,12 +2071,12 @@ async function startServer() {
       }
 
       const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), 2800);
+      const timeout = setTimeout(() => controller.abort(), 3000);
 
       try {
         const apiUrl = `https://en.wikipedia.org/w/api.php?action=query&generator=search&gsrsearch=${encodeURIComponent(
           searchTerm
-        )}&gsrlimit=8&prop=pageimages&piprop=thumbnail&pithumbsize=640&format=json&origin=*`;
+        )}&gsrlimit=10&prop=pageimages|categories&cllimit=25&piprop=thumbnail&pithumbsize=640&format=json&origin=*`;
 
         const resp = await fetch(apiUrl, {
           signal: controller.signal,
@@ -2015,6 +2098,7 @@ async function startServer() {
               {
                 index?: number;
                 title?: string;
+                categories?: Array<{ title?: string }>;
                 thumbnail?: { source?: string; width?: number; height?: number };
               }
             >;
@@ -2029,7 +2113,18 @@ async function startServer() {
         for (const page of pages) {
           const src = page.thumbnail?.source;
           const title = page.title ?? "";
-          if (src && isCleanWikimediaPhotoUrl(src, title)) {
+          const categories = Array.isArray(page.categories) ? page.categories : [];
+          if (
+            src &&
+            isSafeWikimediaResult(
+              src,
+              title,
+              categories,
+              isBiologySubject,
+              page.thumbnail?.width,
+              page.thumbnail?.height
+            )
+          ) {
             images.push({
               url: src,
               caption: sanitizeServerText(title, 60),
