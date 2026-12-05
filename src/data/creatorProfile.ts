@@ -12,28 +12,36 @@ export interface CreatorAppCard {
 export const CREATOR_INFO = {
   name: "Salman Arshad Jatt",
   whatsappUrl: "https://wa.me/923214383976",
+  cinegenUrl: "https://jatt-cinegen-ai.vercel.app",
 } as const;
 
 export function getDefaultCreatorApps(copy: CreatorCopy): CreatorAppCard[] {
   return [
     {
-      id: "app-portal",
-      title: copy.cardPortalTitle,
-      description: copy.cardPortalDesc,
-      url: "",
-      isCustomized: false,
-    },
-    {
       id: "app-cinegen",
       title: copy.cardCinegenTitle,
       description: copy.cardCinegenDesc,
-      url: "",
+      url: CREATOR_INFO.cinegenUrl,
+      isCustomized: false,
+    },
+    {
+      id: "app-whatsapp",
+      title: copy.cardWhatsappTitle,
+      description: copy.cardWhatsappDesc,
+      url: CREATOR_INFO.whatsappUrl,
       isCustomized: false,
     },
     {
       id: "app-more",
       title: copy.cardMoreTitle,
       description: copy.cardMoreDesc,
+      url: "",
+      isCustomized: false,
+    },
+    {
+      id: "app-portal",
+      title: copy.cardPortalTitle,
+      description: copy.cardPortalDesc,
       url: "",
       isCustomized: false,
     },
@@ -74,9 +82,38 @@ function getSafeStorage(): Storage | null {
   return null;
 }
 
-export function loadCreatorApps(copy: CreatorCopy): CreatorAppCard[] {
+export function resolveCreatorAppsForLanguage(
+  cards: CreatorAppCard[],
+  copy: CreatorCopy
+): CreatorAppCard[] {
   const defaults = getDefaultCreatorApps(copy);
   const defaultsById = new Map(defaults.map((d) => [d.id, d]));
+
+  const resolved = cards.map((item) => {
+    const def = defaultsById.get(item.id);
+    if (def && item.isCustomized !== true && !item.url.trim()) {
+      return def;
+    }
+    if (def && item.isCustomized !== true) {
+      return {
+        ...def,
+        url: item.url ? sanitizeCreatorExternalUrl(item.url) || def.url : def.url,
+      };
+    }
+    return item;
+  });
+
+  const existingIds = new Set(resolved.map((c) => c.id));
+  for (const def of defaults) {
+    if (!existingIds.has(def.id)) {
+      resolved.push(def);
+    }
+  }
+  return resolved;
+}
+
+export function loadCreatorApps(copy: CreatorCopy): CreatorAppCard[] {
+  const defaults = getDefaultCreatorApps(copy);
 
   try {
     const storage = getSafeStorage();
@@ -96,15 +133,7 @@ export function loadCreatorApps(copy: CreatorCopy): CreatorAppCard[] {
       )
       .slice(0, 10)
       .map((item) => {
-        const defaultMatch = defaultsById.get(item.id);
         const hasUrl = Boolean(item.url && item.url.trim());
-        const useLocalizedDefault =
-          defaultMatch && item.isCustomized !== true && !hasUrl;
-
-        if (useLocalizedDefault && defaultMatch) {
-          return defaultMatch;
-        }
-
         return {
           id: sanitizeTextInput(item.id, 60) || `app-${Date.now()}`,
           title: sanitizeTextInput(item.title, 120) || "Website / App",
@@ -113,7 +142,7 @@ export function loadCreatorApps(copy: CreatorCopy): CreatorAppCard[] {
           isCustomized: Boolean(item.isCustomized || hasUrl),
         };
       });
-    return clean.length > 0 ? clean : defaults;
+    return clean.length > 0 ? resolveCreatorAppsForLanguage(clean, copy) : defaults;
   } catch {
     return defaults;
   }
@@ -139,3 +168,56 @@ export function clearCreatorAppsStorage(): void {
     // ignore storage errors
   }
 }
+
+export interface FeaturedPlatformItem {
+  id: "cinegen" | "whatsapp" | "other-apps";
+  title: string;
+  tag: string;
+  description: string;
+  ctaLabel: string;
+  url: string;
+}
+
+export function getFeaturedPlatforms(
+  apps: CreatorAppCard[],
+  copy: CreatorCopy
+): FeaturedPlatformItem[] {
+  const resolved = resolveCreatorAppsForLanguage(apps, copy);
+  const byId = new Map(resolved.map((c) => [c.id, c]));
+
+  const cinegenCard = byId.get("app-cinegen");
+  const whatsappCard = byId.get("app-whatsapp");
+  const moreCard = byId.get("app-more");
+
+  return [
+    {
+      id: "cinegen",
+      title: cinegenCard?.title || copy.cardCinegenTitle,
+      tag: copy.cinegenTag,
+      description: cinegenCard?.description || copy.cardCinegenDesc,
+      ctaLabel: copy.openStudioBtn,
+      url:
+        sanitizeCreatorExternalUrl(cinegenCard?.url || "") ||
+        CREATOR_INFO.cinegenUrl,
+    },
+    {
+      id: "whatsapp",
+      title: whatsappCard?.title || copy.cardWhatsappTitle,
+      tag: copy.whatsappTag,
+      description: whatsappCard?.description || copy.cardWhatsappDesc,
+      ctaLabel: copy.joinGroupBtn,
+      url:
+        sanitizeCreatorExternalUrl(whatsappCard?.url || "") ||
+        CREATOR_INFO.whatsappUrl,
+    },
+    {
+      id: "other-apps",
+      title: moreCard?.title || copy.cardMoreTitle,
+      tag: copy.otherAppsTag,
+      description: moreCard?.description || copy.cardMoreDesc,
+      ctaLabel: copy.exploreAppsBtn,
+      url: sanitizeCreatorExternalUrl(moreCard?.url || ""),
+    },
+  ];
+}
+

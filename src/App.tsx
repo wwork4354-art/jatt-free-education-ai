@@ -22,6 +22,11 @@ import { getWorldLanguage } from "./data/languages";
 import { getUiCopy } from "./data/translations";
 import { getCreatorCopy } from "./data/creatorTranslations";
 import {
+  CreatorAppCard,
+  loadCreatorApps,
+  resolveCreatorAppsForLanguage,
+} from "./data/creatorProfile";
+import {
   checkClientCooldown,
   sanitizeDisplayName,
   sanitizeTextInput,
@@ -64,6 +69,7 @@ import { HomeView } from "./components/HomeView";
 import { DeveloperAvatar } from "./components/DeveloperAvatar";
 import { CreatorProfileModal } from "./components/CreatorProfileModal";
 import { JoinWelcomeModal } from "./components/JoinWelcomeModal";
+import { MoreAppsFooterSection } from "./components/MoreAppsFooterSection";
 import type { DiplomaDraftInput } from "./components/CertificatesView";
 
 const LessonView = lazy(() =>
@@ -301,6 +307,9 @@ export default function App() {
   );
   const [isProcessingBook, setIsProcessingBook] = useState(false);
   const [bookError, setBookError] = useState<string | null>(null);
+  const [creatorApps, setCreatorApps] = useState<CreatorAppCard[]>(() =>
+    loadCreatorApps(getCreatorCopy(loadLanguage()))
+  );
   const [creatorModalOpen, setCreatorModalOpen] = useState(false);
   const [joinModalOpen, setJoinModalOpen] = useState(false);
   const [adminMonitorOpen, setAdminMonitorOpen] = useState(false);
@@ -309,6 +318,10 @@ export default function App() {
 
   const isOnline = useOnlineStatus();
   const langMeta = getWorldLanguage(language);
+  const resolvedCreatorApps = useMemo(
+    () => resolveCreatorAppsForLanguage(creatorApps, getCreatorCopy(language)),
+    [creatorApps, language]
+  );
 
   useEffect(() => {
     return () => {
@@ -1057,6 +1070,7 @@ export default function App() {
         offlineCount={offlineNotes.length}
         certCount={certificates.length}
         isOnline={isOnline}
+        creatorApps={resolvedCreatorApps}
         onOpenCreatorProfile={() => setCreatorModalOpen(true)}
         onCreatorSecretTrigger={handleOpenStealthAdmin}
       />
@@ -1172,8 +1186,15 @@ export default function App() {
 
       <footer
         id="developer-credit"
-        className="no-print w-full max-w-6xl mx-auto px-4 sm:px-6 pt-2 pb-20 lg:pb-8 space-y-3"
+        className="no-print w-full max-w-6xl mx-auto px-4 sm:px-6 pt-2 pb-20 lg:pb-8 space-y-4"
       >
+        {/* More Apps & Official Group by Salman Arshad Jatt */}
+        <MoreAppsFooterSection
+          language={language}
+          creatorApps={resolvedCreatorApps}
+          onOpenCreatorProfile={() => setCreatorModalOpen(true)}
+        />
+
         {/* Zero-Auth & Anti-Scam Trust Strip */}
         <div
           role="note"
@@ -1215,6 +1236,7 @@ export default function App() {
         isOpen={creatorModalOpen}
         onClose={() => setCreatorModalOpen(false)}
         language={language}
+        onAppsChange={setCreatorApps}
         onCreatorSecretTrigger={handleOpenStealthAdmin}
       />
 

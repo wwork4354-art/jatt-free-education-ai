@@ -26,8 +26,20 @@ export interface CreatorCopy {
   cardPortalDesc: string;
   cardCinegenTitle: string;
   cardCinegenDesc: string;
+  cardWhatsappTitle: string;
+  cardWhatsappDesc: string;
   cardMoreTitle: string;
   cardMoreDesc: string;
+  moreAppsSectionTitle: string;
+  moreAppsSectionSubtitle: string;
+  moreAppsMenuBtn: string;
+  cinegenTag: string;
+  whatsappTag: string;
+  otherAppsTag: string;
+  openStudioBtn: string;
+  joinGroupBtn: string;
+  exploreAppsBtn: string;
+  manageLinksBtn: string;
 }
 
 const EN_CREATOR: CreatorCopy = {
@@ -57,12 +69,26 @@ const EN_CREATOR: CreatorCopy = {
   cardPortalTitle: "Free Educational Complex AI — Main Web Portal",
   cardPortalDesc:
     "Grade 1 to PhD courses, Pakistani Board syllabi, AI Voice Teacher, Visual Blackboard, and offline study notes.",
-  cardCinegenTitle: "Jatt CineGen AI — Creative AI Studio",
+  cardCinegenTitle: "Jatt CineGen AI",
   cardCinegenDesc:
-    "AI-powered creative video, story, and visual content studio for creators and students.",
-  cardMoreTitle: "More Free Apps & Tools",
+    "AI Video & Image Studio for students, storytellers, and digital creators.",
+  cardWhatsappTitle: "Official WhatsApp / Community Group",
+  cardWhatsappDesc:
+    "Join Salman Arshad Jatt's official group for updates, study help, and direct feedback.",
+  cardMoreTitle: "My Other Jatt AI Apps",
   cardMoreDesc:
-    "Explore additional free mobile apps, study utilities, and AI tools built by Salman Arshad Jatt.",
+    "Explore additional free AI study tools, portals, and mobile apps by Salman Arshad Jatt.",
+  moreAppsSectionTitle: "More Apps & Official Group by Salman Arshad Jatt",
+  moreAppsSectionSubtitle:
+    "1-click access to our creative AI studio, official community group, and free educational tools.",
+  moreAppsMenuBtn: "More Apps",
+  cinegenTag: "AI Video & Image Studio · vercel.app",
+  whatsappTag: "Official Community & Updates",
+  otherAppsTag: "Free Jatt AI Platforms",
+  openStudioBtn: "Open CineGen AI",
+  joinGroupBtn: "Join Group",
+  exploreAppsBtn: "Open Jatt AI Apps",
+  manageLinksBtn: "Edit Links",
 };
 
 type PartialCreator = Partial<CreatorCopy>;
@@ -97,12 +123,26 @@ const PARTIAL_TRANSLATIONS: Record<string, PartialCreator> = {
     cardPortalTitle: "Free Educational Complex AI — Asal Web Portal",
     cardPortalDesc:
       "Class 1 se PhD courses, Pakistani Board syllabi, AI Voice Teacher, Visual Blackboard aur offline notes.",
-    cardCinegenTitle: "Jatt CineGen AI — Creative AI Studio",
+    cardCinegenTitle: "Jatt CineGen AI",
     cardCinegenDesc:
-      "Talib-e-ilmon aur creators ke liye AI video, kahani aur visual content studio.",
-    cardMoreTitle: "Mazeed Muft Apps aur Tools",
+      "Students aur creators ke liye AI Video aur Image Studio.",
+    cardWhatsappTitle: "Official WhatsApp / Community Group",
+    cardWhatsappDesc:
+      "Nayi updates, taleemi madad aur mashware ke liye Salman Arshad Jatt ke official group se jurein.",
+    cardMoreTitle: "Meri Doosri Jatt AI Apps",
     cardMoreDesc:
-      "Salman Arshad Jatt ki banayi hui mazeed muft mobile apps aur taleemi tools dekhein.",
+      "Salman Arshad Jatt ki banayi hui mazeed muft AI apps aur taleemi tools dekhein.",
+    moreAppsSectionTitle: "Salman Arshad Jatt ki Mazeed Apps aur Official Group",
+    moreAppsSectionSubtitle:
+      "Hamare creative AI studio, official community group aur muft taleemi tools tak 1-click rasai.",
+    moreAppsMenuBtn: "Mazeed Apps",
+    cinegenTag: "AI Video aur Image Studio · vercel.app",
+    whatsappTag: "Official Community aur Updates",
+    otherAppsTag: "Muft Jatt AI Platforms",
+    openStudioBtn: "CineGen AI Kholein",
+    joinGroupBtn: "Group Join Karein",
+    exploreAppsBtn: "Jatt AI Apps Dekhein",
+    manageLinksBtn: "Links Edit Karein",
   },
   ur: {
     pillLabel: "میری ایپس اور ویب سائٹ دیکھیں • سلمان ارشد جٹ",
@@ -132,12 +172,26 @@ const PARTIAL_TRANSLATIONS: Record<string, PartialCreator> = {
     cardPortalTitle: "Free Educational Complex AI — مرکزی ویب پورٹل",
     cardPortalDesc:
       "جماعت اول تا پی ایچ ڈی کورسز، پاکستانی بورڈ نصاب، اے آئی استاد، بصری بلیک بورڈ اور آف لائن نوٹس۔",
-    cardCinegenTitle: "Jatt CineGen AI — تخلیقی اے آئی اسٹوڈیو",
+    cardCinegenTitle: "Jatt CineGen AI",
     cardCinegenDesc:
-      "طلبہ اور تخلیق کاروں کے لیے اے آئی ویڈیو، کہانی اور بصری مواد کا اسٹوڈیو۔",
-    cardMoreTitle: "مزید مفت ایپس اور ٹولز",
+      "طلبہ اور تخلیق کاروں کے لیے اے آئی ویڈیو اور امیج اسٹوڈیو۔",
+    cardWhatsappTitle: "آفیشل واٹس ایپ / کمیونٹی گروپ",
+    cardWhatsappDesc:
+      "نئی اپڈیٹس، تعلیمی رہنمائی اور براہِ راست رابطے کے لیے سلمان ارشد جٹ کا آفیشل گروپ جوائن کریں۔",
+    cardMoreTitle: "میری دیگر جٹ اے آئی ایپس",
     cardMoreDesc:
-      "سلمان ارشد جٹ کی بنائی ہوئی مزید مفت موبائل ایپس اور تعلیمی ٹولز دریافت کریں۔",
+      "سلمان ارشد جٹ کی بنائی ہوئی مزید مفت اے آئی ایپس اور تعلیمی ٹولز دریافت کریں۔",
+    moreAppsSectionTitle: "سلمان ارشد جٹ کی مزید ایپس اور آفیشل گروپ",
+    moreAppsSectionSubtitle:
+      "ہمارے تخلیقی اے آئی اسٹوڈیو، آفیشل کمیونٹی گروپ اور مفت تعلیمی ٹولز تک صرف ایک کلک میں رسائی حاصل کریں۔",
+    moreAppsMenuBtn: "مزید ایپس",
+    cinegenTag: "اے آئی ویڈیو اور امیج اسٹوڈیو · vercel.app",
+    whatsappTag: "آفیشل کمیونٹی اور اپڈیٹس",
+    otherAppsTag: "مفت جٹ اے آئی پلیٹ فارمز",
+    openStudioBtn: "CineGen AI کھولیں",
+    joinGroupBtn: "گروپ جوائن کریں",
+    exploreAppsBtn: "Jatt AI Apps دیکھیں",
+    manageLinksBtn: "لنکس تبدیل کریں",
   },
   pa: {
     pillLabel: "میریاں ایپس تے ویب سائٹ ویکھو • سلمان ارشد جٹ",

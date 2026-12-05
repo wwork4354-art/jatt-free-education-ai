@@ -21,6 +21,7 @@ import {
   clearCreatorAppsStorage,
   getDefaultCreatorApps,
   loadCreatorApps,
+  resolveCreatorAppsForLanguage,
   sanitizeCreatorExternalUrl,
   saveCreatorApps,
 } from "../data/creatorProfile";
@@ -31,6 +32,7 @@ interface CreatorProfileModalProps {
   isOpen: boolean;
   onClose: () => void;
   language: Language;
+  onAppsChange?: (cards: CreatorAppCard[]) => void;
   onCreatorSecretTrigger?: () => void;
 }
 
@@ -38,6 +40,7 @@ export function CreatorProfileModal({
   isOpen,
   onClose,
   language,
+  onAppsChange,
   onCreatorSecretTrigger,
 }: CreatorProfileModalProps) {
   const creatorCopy = getCreatorCopy(language);
@@ -67,18 +70,10 @@ export function CreatorProfileModal({
     }
   };
 
-  const apps = useMemo(() => {
-    const defaultsById = new Map(
-      getDefaultCreatorApps(creatorCopy).map((d) => [d.id, d])
-    );
-    return storedApps.map((item) => {
-      const def = defaultsById.get(item.id);
-      if (def && item.isCustomized !== true && !item.url.trim()) {
-        return def;
-      }
-      return item;
-    });
-  }, [storedApps, creatorCopy]);
+  const apps = useMemo(
+    () => resolveCreatorAppsForLanguage(storedApps, creatorCopy),
+    [storedApps, creatorCopy]
+  );
 
   useEffect(() => {
     if (!isOpen || typeof window === "undefined") return;
@@ -129,6 +124,7 @@ export function CreatorProfileModal({
     );
     setStoredApps(updated);
     saveCreatorApps(updated);
+    onAppsChange?.(updated);
     setEditingId(null);
     setUrlError(null);
   };
@@ -144,12 +140,15 @@ export function CreatorProfileModal({
     const updated = [...apps, newCard];
     setStoredApps(updated);
     saveCreatorApps(updated);
+    onAppsChange?.(updated);
     startEditing(newCard);
   };
 
   const handleResetDefaults = () => {
     clearCreatorAppsStorage();
-    setStoredApps(getDefaultCreatorApps(creatorCopy));
+    const defaults = getDefaultCreatorApps(creatorCopy);
+    setStoredApps(defaults);
+    onAppsChange?.(defaults);
     setEditingId(null);
     setUrlError(null);
   };
