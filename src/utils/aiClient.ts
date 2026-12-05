@@ -44,8 +44,8 @@ export interface GeneratedCoursePayload {
 
 const OPENROUTER_ENDPOINT = "https://openrouter.ai/api/v1/chat/completions";
 const OPENROUTER_MODELS = [
-  "google/gemini-2.0-flash-exp:free",
   "meta-llama/llama-3.3-70b-instruct:free",
+  "google/gemini-2.0-flash-exp:free",
   "openrouter/free",
 ] as const;
 const GROQ_ENDPOINT = "https://api.groq.com/openai/v1/chat/completions";
@@ -340,6 +340,142 @@ async function callOpenAiCompatibleChat(params: {
   throw lastError ?? new Error(`${params.providerLabel} request failed.`);
 }
 
+async function streamOpenAiCompatibleChat(params: {
+  endpoint: string;
+  apiKey: string;
+  models: readonly string[];
+  extraHeaders?: Record<string, string>;
+  systemPrompt: string;
+  userPrompt: string;
+  history?: Array<{ role: "user" | "assistant"; text: string }>;
+  timeoutMs?: number;
+  providerLabel: string;
+  onChunk?: (partialText: string) => void;
+}): Promise<string> {
+  if (!params.onChunk) {
+    return callOpenAiCompatibleChat({
+      endpoint: params.endpoint,
+      apiKey: params.apiKey,
+      models: params.models,
+      extraHeaders: params.extraHeaders,
+      systemPrompt: params.systemPrompt,
+      userPrompt: params.userPrompt,
+      history: params.history,
+      expectJson: false,
+      timeoutMs: params.timeoutMs,
+      providerLabel: params.providerLabel,
+    });
+  }
+
+  const messages: Array<{
+    role: "system" | "user" | "assistant";
+    content: string;
+  }> = [{ role: "system", content: params.systemPrompt }];
+
+  if (Array.isArray(params.history)) {
+    for (const msg of params.history.slice(-6)) {
+      if (msg?.text) {
+        messages.push({
+          role: msg.role === "assistant" ? "assistant" : "user",
+          content: msg.text,
+        });
+      }
+    }
+  }
+  messages.push({ role: "user", content: params.userPrompt });
+
+  const cleanApiKey = params.apiKey.trim();
+  let lastError: unknown;
+
+  for (const model of params.models) {
+    try {
+      const res = await fetchWithTimeout(
+        params.endpoint,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${cleanApiKey}`,
+            ...(params.extraHeaders ?? {}),
+          },
+          body: JSON.stringify({
+            model,
+            messages,
+            temperature: 0.4,
+            max_tokens: 900,
+            stream: true,
+          }),
+        },
+        params.timeoutMs ?? 20_000
+      );
+
+      if (!res.ok) {
+        const rawErr = await res.text();
+        const err = new Error(
+          rawErr.slice(0, 300) || `${params.providerLabel} HTTP ${res.status}`
+        ) as Error & { status?: number };
+        err.status = res.status;
+        throw err;
+      }
+
+      if (!res.body || typeof res.body.getReader !== "function") {
+        const fallbackJson = safeParseJsonText<{
+          choices?: Array<{ message?: { content?: string } }>;
+        }>(await res.text());
+        const text = fallbackJson?.choices?.[0]?.message?.content?.trim();
+        if (text) {
+          params.onChunk(text);
+          return text;
+        }
+        throw new Error(`Empty stream body from ${params.providerLabel}.`);
+      }
+
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder("utf-8");
+      let buffer = "";
+      let fullText = "";
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+
+        const lines = buffer.split("\n");
+        buffer = lines.pop() ?? "";
+
+        for (const rawLine of lines) {
+          const line = rawLine.trim();
+          if (!line.startsWith("data:")) continue;
+          const payload = line.slice(5).trim();
+          if (!payload || payload === "[DONE]") continue;
+          const chunk = safeParseJsonText<{
+            choices?: Array<{ delta?: { content?: string } }>;
+          }>(payload);
+          const token = chunk?.choices?.[0]?.delta?.content;
+          if (typeof token === "string" && token.length > 0) {
+            fullText += token;
+            params.onChunk(fullText);
+          }
+        }
+      }
+
+      const trimmed = fullText.trim();
+      if (trimmed) {
+        return trimmed;
+      }
+      throw new Error(`Empty stream from ${params.providerLabel}.`);
+    } catch (err: unknown) {
+      lastError = err;
+      const status = (err as { status?: number })?.status;
+      if (status === 401 || status === 403) {
+        throw err;
+      }
+    }
+  }
+
+  throw lastError ?? new Error(`${params.providerLabel} stream failed.`);
+}
+
 async function callGroqText(params: {
   systemPrompt: string;
   userPrompt: string;
@@ -372,6 +508,7 @@ async function callOpenRouterText(params: {
   expectJson: boolean;
   timeoutMs?: number;
   models?: readonly string[];
+  onChunk?: (partialText: string) => void;
 }): Promise<string> {
   const openRouterKey = getOpenRouterApiKey();
   if (!openRouterKey) {
@@ -381,6 +518,23 @@ async function callOpenRouterText(params: {
     typeof window !== "undefined"
       ? window.location.origin
       : "https://free-educational-complex-ai.app";
+  if (params.onChunk && !params.expectJson) {
+    return streamOpenAiCompatibleChat({
+      endpoint: OPENROUTER_ENDPOINT,
+      apiKey: openRouterKey,
+      models: params.models ?? OPENROUTER_MODELS,
+      extraHeaders: {
+        "HTTP-Referer": origin,
+        "X-Title": "Free Educational Complex AI",
+      },
+      systemPrompt: params.systemPrompt,
+      userPrompt: params.userPrompt,
+      history: params.history,
+      timeoutMs: params.timeoutMs,
+      providerLabel: "OpenRouter",
+      onChunk: params.onChunk,
+    });
+  }
   return callOpenAiCompatibleChat({
     endpoint: OPENROUTER_ENDPOINT,
     apiKey: openRouterKey,
@@ -526,6 +680,7 @@ async function runDirectTextAi(params: {
   expectJson: boolean;
   timeoutMs?: number;
   validateText?: (text: string) => boolean;
+  onChunk?: (partialText: string) => void;
 }): Promise<string> {
   let lastError: unknown;
   let fallbackResult = "";
@@ -999,6 +1154,7 @@ export async function askTutorClient(params: {
   bookExcerpt?: string;
   history?: Array<{ role: "user" | "assistant"; text: string }>;
   fallbackError: string;
+  onChunk?: (partialText: string) => void;
 }): Promise<{ ok: boolean; answer?: string; error?: string }> {
   const cleanQuestion = sanitizeTextInput(params.question, 450);
   if (!cleanQuestion) {
@@ -1058,6 +1214,12 @@ export async function askTutorClient(params: {
         timeoutMs: 20_000,
         validateText: (txt) =>
           passesStrictLanguageValidation(params.language, txt),
+        onChunk: params.onChunk
+          ? (partial) => {
+              const safePartial = sanitizeTutorOutput(partial, 2500);
+              if (safePartial) params.onChunk?.(safePartial);
+            }
+          : undefined,
       });
 
       const safeAnswer = sanitizeTutorOutput(rawAnswer, 2500);

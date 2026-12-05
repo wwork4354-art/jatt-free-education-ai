@@ -27,6 +27,10 @@ const KEYS = {
   LANG_PROGRESS: "taleempocket_lang_progress_v1",
   UPLOADED_BOOKS: "taleempocket_uploaded_books_v1",
   TEXTBOOK_CACHE: "taleempocket_textbook_cache_v2",
+  SEARCH_COURSE_CACHE: "taleempocket_search_course_cache_v1",
+  WIKI_GALLERY_CACHE: "taleempocket_wiki_gallery_v1",
+  WIKI_STEP_CACHE: "taleempocket_wiki_steps_v1",
+  VISITOR_PROFILE: "taleempocket_visitor_profile_v1",
 };
 
 function getSafeLocalStorage(): Storage | null {
@@ -601,3 +605,258 @@ export function saveCachedLessonTranslation(
     // ignore storage quota errors
   }
 }
+
+interface CachedSearchCourseEntry {
+  cacheKey: string;
+  ts: number;
+  course: Course;
+}
+
+const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
+
+function normalizeCourseSearchCacheKey(
+  query: string,
+  language: Language,
+  level: string
+): string {
+  const cleanQ = sanitizeTextInput(query, 140).toLowerCase().replace(/\s+/g, " ");
+  const cleanLang = sanitizeTextInput(language, 16).toLowerCase() || "en";
+  const cleanLvl = sanitizeTextInput(level, 24).toLowerCase() || "all";
+  return `${cleanLang}::${cleanLvl}::${cleanQ}`;
+}
+
+export function loadCachedSearchCourse(
+  query: string,
+  language: Language,
+  level: string
+): Course | null {
+  try {
+    const key = normalizeCourseSearchCacheKey(query, language, level);
+    if (key.endsWith("::")) return null;
+    const raw = getSafeLocalStorage()?.getItem(KEYS.SEARCH_COURSE_CACHE) ?? null;
+    const parsed = safeParseJson<CachedSearchCourseEntry[]>(raw);
+    if (!Array.isArray(parsed)) return null;
+    const now = Date.now();
+    const match = parsed.find(
+      (entry) =>
+        entry &&
+        typeof entry === "object" &&
+        entry.cacheKey === key &&
+        typeof entry.ts === "number" &&
+        now - entry.ts < SEVEN_DAYS_MS &&
+        entry.course &&
+        Array.isArray(entry.course.lessons) &&
+        entry.course.lessons.length > 0
+    );
+    return match ? match.course : null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveCachedSearchCourse(
+  query: string,
+  language: Language,
+  level: string,
+  course: Course
+): void {
+  try {
+    const key = normalizeCourseSearchCacheKey(query, language, level);
+    const storage = getSafeLocalStorage();
+    if (!storage || !course?.lessons?.length) return;
+    const existing = safeParseJson<CachedSearchCourseEntry[]>(
+      storage.getItem(KEYS.SEARCH_COURSE_CACHE)
+    );
+    const list = Array.isArray(existing)
+      ? existing.filter(
+          (entry) =>
+            entry &&
+            typeof entry === "object" &&
+            typeof entry.cacheKey === "string" &&
+            entry.cacheKey !== key
+        )
+      : [];
+    const updated: CachedSearchCourseEntry[] = [
+      { cacheKey: key, ts: Date.now(), course },
+      ...list,
+    ].slice(0, 15);
+    const serialized = JSON.stringify(updated);
+    if (serialized.length <= 480_000) {
+      storage.setItem(KEYS.SEARCH_COURSE_CACHE, serialized);
+    } else {
+      storage.setItem(
+        KEYS.SEARCH_COURSE_CACHE,
+        JSON.stringify(updated.slice(0, 6))
+      );
+    }
+  } catch {
+    // ignore storage quota errors on low-RAM phones
+  }
+}
+
+interface CachedWikiGalleryEntry {
+  cacheKey: string;
+  ts: number;
+  images: Array<{ url: string; caption: string }>;
+}
+
+export function loadCachedWikimediaGallery(
+  cacheKey: string
+): Array<{ url: string; caption: string }> | null {
+  try {
+    const parsed = safeParseJson<CachedWikiGalleryEntry[]>(
+      getSafeLocalStorage()?.getItem(KEYS.WIKI_GALLERY_CACHE) ?? null
+    );
+    if (!Array.isArray(parsed)) return null;
+    const now = Date.now();
+    const match = parsed.find(
+      (e) =>
+        e &&
+        e.cacheKey === cacheKey &&
+        typeof e.ts === "number" &&
+        now - e.ts < SEVEN_DAYS_MS &&
+        Array.isArray(e.images)
+    );
+    return match ? match.images : null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveCachedWikimediaGallery(
+  cacheKey: string,
+  images: Array<{ url: string; caption: string }>
+): void {
+  try {
+    const storage = getSafeLocalStorage();
+    if (!storage || images.length === 0) return;
+    const existing = safeParseJson<CachedWikiGalleryEntry[]>(
+      storage.getItem(KEYS.WIKI_GALLERY_CACHE)
+    );
+    const list = Array.isArray(existing)
+      ? existing.filter((e) => e && e.cacheKey !== cacheKey)
+      : [];
+    const updated: CachedWikiGalleryEntry[] = [
+      { cacheKey, ts: Date.now(), images: images.slice(0, 4) },
+      ...list,
+    ].slice(0, 25);
+    storage.setItem(KEYS.WIKI_GALLERY_CACHE, JSON.stringify(updated));
+  } catch {
+    // ignore quota errors
+  }
+}
+
+export interface CachedStepVisualEntryValue {
+  url: string;
+  caption: string;
+  query: string;
+}
+
+interface CachedWikiStepsEntry {
+  cacheKey: string;
+  ts: number;
+  items: Record<string, CachedStepVisualEntryValue | null>;
+}
+
+export function loadCachedStepImages(
+  cacheKey: string
+): Record<string, CachedStepVisualEntryValue | null> | null {
+  try {
+    const parsed = safeParseJson<CachedWikiStepsEntry[]>(
+      getSafeLocalStorage()?.getItem(KEYS.WIKI_STEP_CACHE) ?? null
+    );
+    if (!Array.isArray(parsed)) return null;
+    const now = Date.now();
+    const match = parsed.find(
+      (e) =>
+        e &&
+        e.cacheKey === cacheKey &&
+        typeof e.ts === "number" &&
+        now - e.ts < SEVEN_DAYS_MS &&
+        e.items &&
+        typeof e.items === "object"
+    );
+    return match ? match.items : null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveCachedStepImages(
+  cacheKey: string,
+  items: Record<string, CachedStepVisualEntryValue | null>
+): void {
+  try {
+    const storage = getSafeLocalStorage();
+    if (!storage || Object.keys(items).length === 0) return;
+    const existing = safeParseJson<CachedWikiStepsEntry[]>(
+      storage.getItem(KEYS.WIKI_STEP_CACHE)
+    );
+    const list = Array.isArray(existing)
+      ? existing.filter((e) => e && e.cacheKey !== cacheKey)
+      : [];
+    const updated: CachedWikiStepsEntry[] = [
+      { cacheKey, ts: Date.now(), items },
+      ...list,
+    ].slice(0, 25);
+    storage.setItem(KEYS.WIKI_STEP_CACHE, JSON.stringify(updated));
+  } catch {
+    // ignore quota errors
+  }
+}
+
+export interface VisitorProfileRecord {
+  visitorId: string;
+  name: string;
+  avatar: string;
+  joinedAt: string;
+  completed: boolean;
+}
+
+export function generateVisitorId(): string {
+  const rand = Math.random().toString(36).slice(2, 10);
+  return `v_${Date.now().toString(36)}_${rand}`;
+}
+
+export function loadVisitorProfile(): VisitorProfileRecord | null {
+  try {
+    const parsed = safeParseJson<Partial<VisitorProfileRecord>>(
+      getSafeLocalStorage()?.getItem(KEYS.VISITOR_PROFILE) ?? null
+    );
+    if (!parsed || typeof parsed.visitorId !== "string") return null;
+    return {
+      visitorId: sanitizeTextInput(parsed.visitorId, 64) || generateVisitorId(),
+      name: sanitizeDisplayName(parsed.name || "") || "Guest Student",
+      avatar:
+        typeof parsed.avatar === "string" &&
+        (/^preset:[a-z0-9-]{1,24}$/i.test(parsed.avatar) ||
+          /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]{16,120000}$/.test(
+            parsed.avatar
+          ))
+          ? parsed.avatar
+          : "preset:emerald",
+      joinedAt: sanitizeTextInput(parsed.joinedAt || "", 40),
+      completed: Boolean(parsed.completed),
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function saveVisitorProfile(profile: VisitorProfileRecord): void {
+  try {
+    getSafeLocalStorage()?.setItem(
+      KEYS.VISITOR_PROFILE,
+      JSON.stringify({
+        visitorId: sanitizeTextInput(profile.visitorId, 64),
+        name: sanitizeDisplayName(profile.name) || "Guest Student",
+        avatar: profile.avatar || "preset:emerald",
+        joinedAt: sanitizeTextInput(profile.joinedAt || "", 40),
+        completed: Boolean(profile.completed),
+      })
+    );
+  } catch {
+    // ignore quota errors
+  }
+}
+

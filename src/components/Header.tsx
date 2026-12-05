@@ -29,6 +29,7 @@ interface HeaderProps {
   certCount: number;
   isOnline: boolean;
   onOpenCreatorProfile: () => void;
+  onCreatorSecretTrigger?: () => void;
 }
 
 export function Header({
@@ -40,6 +41,7 @@ export function Header({
   certCount,
   isOnline,
   onOpenCreatorProfile,
+  onCreatorSecretTrigger,
 }: HeaderProps) {
   const copy = getUiCopy(language);
   const creatorCopy = getCreatorCopy(language);
@@ -48,7 +50,25 @@ export function Header({
 
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [langQuery, setLangQuery] = useState("");
+  const [debouncedLangQuery, setDebouncedLangQuery] = useState("");
   const dropdownRef = useRef<HTMLDivElement | null>(null);
+  const tapTimesRef = useRef<number[]>([]);
+  const singleTapTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    const id = window.setTimeout(() => {
+      setDebouncedLangQuery(langQuery.trim().toLowerCase());
+    }, 150);
+    return () => window.clearTimeout(id);
+  }, [langQuery]);
+
+  useEffect(() => {
+    return () => {
+      if (singleTapTimerRef.current !== null) {
+        window.clearTimeout(singleTapTimerRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     const handleOutsideClick = (e: MouseEvent) => {
@@ -65,8 +85,31 @@ export function Header({
     return () => document.removeEventListener("mousedown", handleOutsideClick);
   }, [dropdownOpen]);
 
+  const handleCreatorPillTap = () => {
+    const now = Date.now();
+    const recent = tapTimesRef.current.filter((t) => now - t <= 3000);
+    recent.push(now);
+    tapTimesRef.current = recent;
+
+    if (singleTapTimerRef.current !== null) {
+      window.clearTimeout(singleTapTimerRef.current);
+      singleTapTimerRef.current = null;
+    }
+
+    if (recent.length >= 5 && onCreatorSecretTrigger) {
+      tapTimesRef.current = [];
+      onCreatorSecretTrigger();
+      return;
+    }
+
+    singleTapTimerRef.current = window.setTimeout(() => {
+      singleTapTimerRef.current = null;
+      onOpenCreatorProfile();
+    }, 260);
+  };
+
   const filteredLanguages = ALL_WORLD_LANGUAGES.filter((lang) => {
-    const q = langQuery.trim().toLowerCase();
+    const q = debouncedLangQuery;
     if (!q) return true;
     return (
       lang.name.toLowerCase().includes(q) ||
@@ -211,7 +254,7 @@ export function Header({
 
           <button
             type="button"
-            onClick={onOpenCreatorProfile}
+            onClick={handleCreatorPillTap}
             aria-label={`${creatorCopy.pillBadge}: ${creatorCopy.pillLabel}`}
             className="inline-flex items-center gap-1.5 min-h-[36px] px-2.5 py-1 rounded-full bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 text-[#0f2942] text-[11px] sm:text-xs font-bold transition-colors focus-visible:outline-2 focus-visible:outline-emerald-600 shrink-0 max-w-full"
           >

@@ -128,6 +128,7 @@ function CategoryArt({ category }: { category: CategoryMeta }) {
         src={category.imagePath}
         alt={category.title.en}
         loading="lazy"
+        decoding="async"
         referrerPolicy="no-referrer"
         onError={() => setImgFailed(true)}
         className="w-full h-full object-cover"
@@ -167,6 +168,7 @@ export function HomeView({
   const { deviceMemoryGb } = useLiteRamMode();
 
   const [topicInput, setTopicInput] = useState("");
+  const [debouncedTopic, setDebouncedTopic] = useState("");
   const [inputWarning, setInputWarning] = useState<string | null>(null);
   const [isListeningVoice, setIsListeningVoice] = useState(false);
   const [isBookUploaderOpen, setIsBookUploaderOpen] = useState(false);
@@ -174,6 +176,13 @@ export function HomeView({
     "all" | "1-5" | "6-8" | "9-10"
   >("all");
   const recognitionRef = useRef<SpeechRecognitionInstance | null>(null);
+
+  useEffect(() => {
+    const id = window.setTimeout(() => {
+      setDebouncedTopic(topicInput.trim().toLowerCase());
+    }, 180);
+    return () => window.clearTimeout(id);
+  }, [topicInput]);
 
   useEffect(() => {
     return () => {
@@ -286,6 +295,12 @@ export function HomeView({
   const filteredGenerated = generatedCourses.filter((course) => {
     if (selectedLevel !== "all" && course.educationLevel !== selectedLevel) {
       return false;
+    }
+    if (debouncedTopic.length >= 2) {
+      const hay = `${course.title.en} ${getText(course.title, language)} ${getText(course.subjectTag, language)}`.toLowerCase();
+      if (!hay.includes(debouncedTopic)) {
+        return false;
+      }
     }
     return true;
   });
@@ -694,6 +709,27 @@ export function HomeView({
             </div>
           </section>
 
+          {isGeneratingCourse && (
+            <section
+              aria-busy="true"
+              aria-label={copy.generatingCourseBtn}
+              className="rounded-2xl bg-white border border-emerald-200 p-5 space-y-4"
+            >
+              <div className="flex items-center gap-2 text-sm font-bold text-emerald-800">
+                <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+                <span>{copy.generatingCourseBtn}</span>
+              </div>
+              <div className="space-y-2.5">
+                <div className="h-5 w-2/3 rounded-lg bg-slate-200 animate-pulse" />
+                <div className="h-3.5 w-4/5 rounded-lg bg-slate-100 animate-pulse" />
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-slate-100">
+                <div className="h-16 rounded-xl bg-slate-100 animate-pulse" />
+                <div className="h-16 rounded-xl bg-slate-100 animate-pulse" />
+              </div>
+            </section>
+          )}
+
           {(isBookUploaderOpen || uploadedBooks.length > 0) && (
             <Suspense
               fallback={
@@ -718,7 +754,7 @@ export function HomeView({
           )}
 
           {filteredGenerated.length > 0 && (
-            <section aria-labelledby="ai-courses-heading" className="space-y-4">
+            <section aria-labelledby="ai-courses-heading" className="content-auto space-y-4">
               <div className="flex items-baseline justify-between gap-4">
                 <h2
                   id="ai-courses-heading"

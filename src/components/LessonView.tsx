@@ -1029,6 +1029,7 @@ export function LessonView({
                   src={safeYoutubeThumbUrl}
                   alt={lessonTitle}
                   loading="lazy"
+                  decoding="async"
                   referrerPolicy="no-referrer"
                   onError={() => setThumbFailed(true)}
                   className="absolute inset-0 w-full h-full object-cover opacity-50"
@@ -1039,6 +1040,7 @@ export function LessonView({
                   src={fallbackCover}
                   alt={lessonTitle}
                   loading="lazy"
+                  decoding="async"
                   referrerPolicy="no-referrer"
                   className="absolute inset-0 w-full h-full object-cover opacity-35"
                 />
@@ -1383,6 +1385,12 @@ export function LessonView({
               <p className="text-[11px] font-bold text-emerald-700">
                 {copy.bilingualTeacherExplainLabel}
               </p>
+            )}
+            {isTranslatingLesson && (
+              <div className="space-y-1.5 py-1" aria-hidden="true">
+                <div className="h-3 w-11/12 rounded bg-emerald-100 animate-pulse" />
+                <div className="h-3 w-3/4 rounded bg-emerald-50 animate-pulse" />
+              </div>
             )}
             <p className="text-base sm:text-[17px] text-slate-800 leading-relaxed">
               {notes.overview}

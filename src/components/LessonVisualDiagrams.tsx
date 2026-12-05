@@ -1722,6 +1722,8 @@ export function LessonVisualDiagrams({
                     : zoomedItem.src
                 }
                 alt={zoomedItem.alt}
+                loading="lazy"
+                decoding="async"
                 referrerPolicy="no-referrer"
                 onError={() => handleImageError(zoomedItem, zoomedItem.src)}
                 className="w-full max-h-[70vh] object-contain"

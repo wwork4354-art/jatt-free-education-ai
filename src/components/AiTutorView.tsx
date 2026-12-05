@@ -80,6 +80,7 @@ export function AiTutorView({
 
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
+  const [streamingText, setStreamingText] = useState("");
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [listening, setListening] = useState(false);
   const [voiceLang, setVoiceLang] = useState<string>(langMeta.speechCode);
@@ -169,6 +170,7 @@ export function AiTutorView({
     }
 
     setLoading(true);
+    setStreamingText("");
 
     try {
       const result = await askTutorClient({
@@ -187,6 +189,7 @@ export function AiTutorView({
           text: sanitizeTutorOutput(m.text, 350),
         })),
         fallbackError: copy.apiNetworkFriendlyError,
+        onChunk: (partial) => setStreamingText(partial),
       });
 
       if (!result.ok || !result.answer) {
@@ -211,6 +214,7 @@ export function AiTutorView({
           : copy.apiNetworkFriendlyError
       );
     } finally {
+      setStreamingText("");
       setLoading(false);
     }
   };
@@ -640,9 +644,22 @@ export function AiTutorView({
 
         {loading && (
           <div className="flex items-start">
-            <div className="rounded-2xl bg-white border border-slate-200 px-4 py-3 text-sm text-slate-600">
-              {copy.tutorThinking}
-            </div>
+            {streamingText ? (
+              <div className="max-w-[92%] sm:max-w-[84%] rounded-2xl bg-white border border-emerald-200 px-4 py-3 text-sm sm:text-base text-slate-900 leading-relaxed whitespace-pre-line">
+                <p>{streamingText}</p>
+                <span className="inline-block mt-1 text-[11px] font-semibold text-emerald-700 animate-pulse">
+                  {copy.tutorThinking}
+                </span>
+              </div>
+            ) : (
+              <div className="w-full max-w-[80%] rounded-2xl bg-white border border-slate-200 px-4 py-3 space-y-2">
+                <p className="text-xs font-semibold text-emerald-700 animate-pulse">
+                  {copy.tutorThinking}
+                </p>
+                <div className="h-3 w-4/5 rounded bg-slate-200 animate-pulse" />
+                <div className="h-3 w-3/5 rounded bg-slate-100 animate-pulse" />
+              </div>
+            )}
           </div>
         )}
 

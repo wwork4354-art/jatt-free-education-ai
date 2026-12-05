@@ -30,6 +30,11 @@
   }
 }
 
+.content-auto {
+  content-visibility: auto;
+  contain-intrinsic-size: 360px;
+}
+
 @media print {
   .no-print {
     display: none !important;

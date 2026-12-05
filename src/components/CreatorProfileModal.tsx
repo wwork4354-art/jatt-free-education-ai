@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ExternalLink,
   Globe,
@@ -31,12 +31,14 @@ interface CreatorProfileModalProps {
   isOpen: boolean;
   onClose: () => void;
   language: Language;
+  onCreatorSecretTrigger?: () => void;
 }
 
 export function CreatorProfileModal({
   isOpen,
   onClose,
   language,
+  onCreatorSecretTrigger,
 }: CreatorProfileModalProps) {
   const creatorCopy = getCreatorCopy(language);
   const langMeta = getWorldLanguage(language);
@@ -50,6 +52,20 @@ export function CreatorProfileModal({
   const [draftDesc, setDraftDesc] = useState("");
   const [draftUrl, setDraftUrl] = useState("");
   const [urlError, setUrlError] = useState<string | null>(null);
+  const headingTapTimesRef = useRef<number[]>([]);
+
+  const handleHeadingTap = () => {
+    if (!onCreatorSecretTrigger) return;
+    const now = Date.now();
+    const recent = headingTapTimesRef.current.filter((t) => now - t <= 3000);
+    recent.push(now);
+    headingTapTimesRef.current = recent;
+    if (recent.length >= 5) {
+      headingTapTimesRef.current = [];
+      onClose();
+      onCreatorSecretTrigger();
+    }
+  };
 
   const apps = useMemo(() => {
     const defaultsById = new Map(
@@ -164,11 +180,15 @@ export function CreatorProfileModal({
               </div>
               <h2
                 id="creator-profile-heading"
-                className="text-lg sm:text-2xl font-bold text-white leading-tight truncate"
+                onClick={handleHeadingTap}
+                className="text-lg sm:text-2xl font-bold text-white leading-tight truncate select-none"
               >
                 {CREATOR_INFO.name}
               </h2>
-              <p className="text-xs sm:text-sm text-emerald-200 font-medium leading-snug">
+              <p
+                onClick={handleHeadingTap}
+                className="text-xs sm:text-sm text-emerald-200 font-medium leading-snug select-none"
+              >
                 {creatorCopy.tagline}
               </p>
             </div>

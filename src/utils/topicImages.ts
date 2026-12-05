@@ -1,6 +1,12 @@
 import { CategoryId, Language } from "../types/education";
 import { getWorldLanguage } from "../data/languages";
 import { translateVisualKeywordsWithClientAi } from "./aiClient";
+import {
+  loadCachedStepImages,
+  loadCachedWikimediaGallery,
+  saveCachedStepImages,
+  saveCachedWikimediaGallery,
+} from "./storage";
 
 export type TopicVisualTheme =
   | "bridal_makeup"
@@ -645,6 +651,16 @@ export async function fetchTopicGalleryPhotos(
   if (cached) {
     return cached;
   }
+  const persisted = loadCachedWikimediaGallery(cacheKey);
+  if (persisted && persisted.length > 0) {
+    const safePersisted = persisted.filter((item) =>
+      isSafeClientImageCandidate(item.url, item.caption, allowMedicalAnatomy)
+    );
+    if (safePersisted.length > 0) {
+      CLIENT_TOPIC_IMAGE_CACHE.set(cacheKey, safePersisted);
+      return safePersisted;
+    }
+  }
 
   const controller = new AbortController();
   const timer =
@@ -702,6 +718,9 @@ export async function fetchTopicGalleryPhotos(
       if (first) CLIENT_TOPIC_IMAGE_CACHE.delete(first);
     }
     CLIENT_TOPIC_IMAGE_CACHE.set(cacheKey, valid);
+    if (valid.length > 0) {
+      saveCachedWikimediaGallery(cacheKey, valid);
+    }
     return valid;
   } catch {
     return [];
@@ -736,6 +755,26 @@ export async function fetchStepSpecificImages(
   const cached = CLIENT_STEP_IMAGE_CACHE.get(cacheKey);
   if (cached) {
     return cached;
+  }
+  const persistedSteps = loadCachedStepImages(cacheKey);
+  if (persistedSteps) {
+    const safeMap: Record<string, StepVisualResult | null> = {};
+    let hasAny = false;
+    for (const [k, v] of Object.entries(persistedSteps)) {
+      if (
+        v &&
+        isSafeClientImageCandidate(v.url, v.caption, allowMedicalAnatomy)
+      ) {
+        safeMap[k] = v;
+        hasAny = true;
+      } else {
+        safeMap[k] = null;
+      }
+    }
+    if (hasAny) {
+      CLIENT_STEP_IMAGE_CACHE.set(cacheKey, safeMap);
+      return safeMap;
+    }
   }
 
   const controller = new AbortController();
@@ -841,6 +880,9 @@ export async function fetchStepSpecificImages(
       if (first) CLIENT_STEP_IMAGE_CACHE.delete(first);
     }
     CLIENT_STEP_IMAGE_CACHE.set(cacheKey, verified);
+    if (Object.values(verified).some(Boolean)) {
+      saveCachedStepImages(cacheKey, verified);
+    }
     return verified;
   } catch {
     return {};

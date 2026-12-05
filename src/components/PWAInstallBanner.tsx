@@ -46,6 +46,8 @@ export function PWAInstallBanner({ language }: PWAInstallBannerProps) {
               alt="Free Educational Complex AI"
               width={36}
               height={36}
+              loading="lazy"
+              decoding="async"
               className="w-9 h-9 rounded-xl shrink-0 border border-[#0f2942]/10"
             />
             <div className="min-w-0">
@@ -98,6 +100,8 @@ export function PWAInstallBanner({ language }: PWAInstallBannerProps) {
                   alt="Free Educational Complex AI"
                   width={40}
                   height={40}
+                  loading="lazy"
+                  decoding="async"
                   className="w-10 h-10 rounded-xl shrink-0"
                 />
                 <div>

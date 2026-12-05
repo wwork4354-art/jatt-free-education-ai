@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import {
   BlackboardSlide,
   CategoryId,
@@ -28,6 +28,7 @@ import {
   sanitizeTutorOutput,
 } from "./utils/security";
 import {
+  loadCachedSearchCourse,
   loadCertificates,
   loadGeneratedCourses,
   loadLanguage,
@@ -35,6 +36,8 @@ import {
   loadQuizScores,
   loadTutorHistory,
   loadUploadedBooks,
+  loadVisitorProfile,
+  saveCachedSearchCourse,
   saveCertificates,
   saveGeneratedCourses,
   saveLanguage,
@@ -60,6 +63,7 @@ import { BottomNav } from "./components/BottomNav";
 import { HomeView } from "./components/HomeView";
 import { DeveloperAvatar } from "./components/DeveloperAvatar";
 import { CreatorProfileModal } from "./components/CreatorProfileModal";
+import { JoinWelcomeModal } from "./components/JoinWelcomeModal";
 import type { DiplomaDraftInput } from "./components/CertificatesView";
 
 const LessonView = lazy(() =>
@@ -76,6 +80,11 @@ const AiTutorView = lazy(() =>
 const CertificatesView = lazy(() =>
   import("./components/CertificatesView").then((m) => ({
     default: m.CertificatesView,
+  }))
+);
+const AdminUsersMonitorModal = lazy(() =>
+  import("./components/AdminUsersMonitorModal").then((m) => ({
+    default: m.AdminUsersMonitorModal,
   }))
 );
 
@@ -293,9 +302,60 @@ export default function App() {
   const [isProcessingBook, setIsProcessingBook] = useState(false);
   const [bookError, setBookError] = useState<string | null>(null);
   const [creatorModalOpen, setCreatorModalOpen] = useState(false);
+  const [joinModalOpen, setJoinModalOpen] = useState(false);
+  const [adminMonitorOpen, setAdminMonitorOpen] = useState(false);
+  const footerTapTimesRef = useRef<number[]>([]);
+  const footerSingleTapTimerRef = useRef<number | null>(null);
 
   const isOnline = useOnlineStatus();
   const langMeta = getWorldLanguage(language);
+
+  useEffect(() => {
+    return () => {
+      if (footerSingleTapTimerRef.current !== null) {
+        window.clearTimeout(footerSingleTapTimerRef.current);
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    const profile = loadVisitorProfile();
+    if (!profile || !profile.completed) {
+      const id = window.setTimeout(() => {
+        setJoinModalOpen(true);
+      }, 450);
+      return () => window.clearTimeout(id);
+    }
+    return undefined;
+  }, []);
+
+  const handleOpenStealthAdmin = () => {
+    setCreatorModalOpen(false);
+    setAdminMonitorOpen(true);
+  };
+
+  const handleFooterCreatorTap = () => {
+    const now = Date.now();
+    const recent = footerTapTimesRef.current.filter((t) => now - t <= 3000);
+    recent.push(now);
+    footerTapTimesRef.current = recent;
+
+    if (footerSingleTapTimerRef.current !== null) {
+      window.clearTimeout(footerSingleTapTimerRef.current);
+      footerSingleTapTimerRef.current = null;
+    }
+
+    if (recent.length >= 5) {
+      footerTapTimesRef.current = [];
+      handleOpenStealthAdmin();
+      return;
+    }
+
+    footerSingleTapTimerRef.current = window.setTimeout(() => {
+      footerSingleTapTimerRef.current = null;
+      setCreatorModalOpen(true);
+    }, 260);
+  };
 
   useEffect(() => {
     saveLanguage(language);
@@ -344,17 +404,36 @@ export default function App() {
       setLanguage(activeLang);
     }
 
+    const persistedCachedCourse = loadCachedSearchCourse(
+      cleanTopic,
+      activeLang,
+      level
+    );
+    if (persistedCachedCourse && persistedCachedCourse.lessons.length > 0) {
+      handleOpenLesson(
+        persistedCachedCourse,
+        persistedCachedCourse.lessons[0],
+        typeof navigator !== "undefined" && !navigator.onLine
+      );
+      return;
+    }
+
     const cleanNormalized = cleanTopic.toLowerCase();
     const cachedMatch = generatedCourses.find((c) => {
       const titleCandidate = `${c.title.en} ${getText(c.title, activeLang)}`.toLowerCase();
       return (
         c.generatedLanguageCode === activeLang &&
-        titleCandidate.includes(cleanNormalized) &&
+        (c.educationLevel === level || level === "all") &&
+        titleCandidate === cleanNormalized &&
         c.lessons.length > 0
       );
     });
-    if (cachedMatch && typeof navigator !== "undefined" && !navigator.onLine) {
-      handleOpenLesson(cachedMatch, cachedMatch.lessons[0], true);
+    if (cachedMatch) {
+      handleOpenLesson(
+        cachedMatch,
+        cachedMatch.lessons[0],
+        typeof navigator !== "undefined" && !navigator.onLine
+      );
       return;
     }
 
@@ -460,6 +539,7 @@ export default function App() {
       const updated = [newCourse, ...generatedCourses];
       setGeneratedCourses(updated);
       saveGeneratedCourses(updated);
+      saveCachedSearchCourse(cleanTopic, activeLang, level, newCourse);
 
       if (newCourse.lessons[0]) {
         handleOpenLesson(newCourse, newCourse.lessons[0], false);
@@ -978,6 +1058,7 @@ export default function App() {
         certCount={certificates.length}
         isOnline={isOnline}
         onOpenCreatorProfile={() => setCreatorModalOpen(true)}
+        onCreatorSecretTrigger={handleOpenStealthAdmin}
       />
 
       <PWAInstallBanner language={language} />
@@ -1115,7 +1196,7 @@ export default function App() {
         <div className="border-t border-slate-200 pt-4 flex flex-wrap items-center justify-between gap-3">
           <button
             type="button"
-            onClick={() => setCreatorModalOpen(true)}
+            onClick={handleFooterCreatorTap}
             className="inline-flex items-center gap-2.5 px-3.5 py-2 rounded-xl bg-slate-50 hover:bg-emerald-50 border border-slate-200 hover:border-emerald-300 transition-colors text-start"
           >
             <DeveloperAvatar sizeClass="w-7 h-7" px={28} />
@@ -1134,7 +1215,23 @@ export default function App() {
         isOpen={creatorModalOpen}
         onClose={() => setCreatorModalOpen(false)}
         language={language}
+        onCreatorSecretTrigger={handleOpenStealthAdmin}
       />
+
+      <JoinWelcomeModal
+        isOpen={joinModalOpen}
+        language={language}
+        onComplete={() => setJoinModalOpen(false)}
+      />
+
+      {adminMonitorOpen && (
+        <Suspense fallback={null}>
+          <AdminUsersMonitorModal
+            isOpen={adminMonitorOpen}
+            onClose={() => setAdminMonitorOpen(false)}
+          />
+        </Suspense>
+      )}
 
       <BottomNav
         language={language}

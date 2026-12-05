@@ -1,6 +1,8 @@
 import express from "express";
 import http from "http";
 import path from "path";
+import crypto from "crypto";
+import fs from "fs/promises";
 import { fileURLToPath } from "url";
 import dotenv from "dotenv";
 import { GoogleGenAI, Type } from "@google/genai";
@@ -2506,6 +2508,407 @@ async function startServer() {
       res.json({ imagesById });
     } catch {
       res.json({ imagesById: {} });
+    }
+  });
+
+  // --- Persistent Joined Users Store & Stealth Admin Authentication ---
+  const DATA_DIR = path.resolve(__dirname, ".data");
+  const ADMIN_SESSION_SECRET =
+    (process.env.ADMIN_SESSION_SECRET ?? "").trim() ||
+    crypto.randomBytes(32).toString("hex");
+  const ADMIN_TOKEN_TTL_MS = 2 * 60 * 60 * 1000;
+  const MAX_STORED_USERS = 2000;
+
+  interface JoinedUserRecord {
+    id: string;
+    visitorId: string;
+    name: string;
+    avatar: string;
+    language: string;
+    joinedAt: string;
+    lastSeenAt: string;
+  }
+
+  interface StoredAdminCred {
+    saltHex: string;
+    hashHex: string;
+    createdAt: string;
+  }
+
+  function resolveDataFilePath(fileName: string): string {
+    const clean = path.basename(fileName);
+    const resolved = path.resolve(DATA_DIR, clean);
+    if (!resolved.startsWith(DATA_DIR + path.sep)) {
+      throw new Error("Invalid storage path");
+    }
+    return resolved;
+  }
+
+  async function readJsonSafe<T>(fileName: string, fallback: T): Promise<T> {
+    try {
+      const target = resolveDataFilePath(fileName);
+      const raw = await fs.readFile(target, "utf8");
+      return JSON.parse(raw) as T;
+    } catch {
+      return fallback;
+    }
+  }
+
+  async function writeJsonAtomic(fileName: string, data: unknown): Promise<void> {
+    await fs.mkdir(DATA_DIR, { recursive: true });
+    const target = resolveDataFilePath(fileName);
+    const tmp = `${target}.${crypto.randomBytes(6).toString("hex")}.tmp`;
+    await fs.writeFile(tmp, JSON.stringify(data, null, 2), {
+      encoding: "utf8",
+      mode: 0o600,
+    });
+    await fs.rename(tmp, target);
+  }
+
+  function getConfiguredAdminCodes(): string[] {
+    const raw = (process.env.ADMIN_MASTER_CODE ?? "").trim();
+    if (!raw || raw.startsWith("MY_")) return [];
+    return raw
+      .split(",")
+      .map((s) => s.trim())
+      .filter((s) => s.length >= 4);
+  }
+
+  function safeEqualDigest(a: string, b: string): boolean {
+    const da = crypto.createHash("sha256").update(a, "utf8").digest();
+    const db = crypto.createHash("sha256").update(b, "utf8").digest();
+    return crypto.timingSafeEqual(da, db);
+  }
+
+  function hashAdminPasscode(passcode: string, saltHex: string): string {
+    return crypto.scryptSync(passcode, saltHex, 64).toString("hex");
+  }
+
+  function issueAdminBearerToken(): { token: string; expiresAt: number } {
+    const now = Date.now();
+    const exp = now + ADMIN_TOKEN_TTL_MS;
+    const payload = Buffer.from(
+      JSON.stringify({ role: "admin", iat: now, exp }),
+      "utf8"
+    ).toString("base64url");
+    const sig = crypto
+      .createHmac("sha256", ADMIN_SESSION_SECRET)
+      .update(payload)
+      .digest("base64url");
+    return { token: `${payload}.${sig}`, expiresAt: exp };
+  }
+
+  function verifyAdminBearerToken(authHeader: unknown): boolean {
+    if (typeof authHeader !== "string" || !authHeader.startsWith("Bearer ")) {
+      return false;
+    }
+    const token = authHeader.slice(7).trim();
+    const dotIdx = token.indexOf(".");
+    if (dotIdx <= 0) return false;
+    const payloadB64 = token.slice(0, dotIdx);
+    const sigB64 = token.slice(dotIdx + 1);
+    if (!payloadB64 || !sigB64) return false;
+
+    const expectedSig = crypto
+      .createHmac("sha256", ADMIN_SESSION_SECRET)
+      .update(payloadB64)
+      .digest("base64url");
+
+    const sigBuf = Buffer.from(sigB64, "utf8");
+    const expectedBuf = Buffer.from(expectedSig, "utf8");
+    if (sigBuf.length !== expectedBuf.length) return false;
+    if (!crypto.timingSafeEqual(sigBuf, expectedBuf)) return false;
+
+    try {
+      const parsed = JSON.parse(
+        Buffer.from(payloadB64, "base64url").toString("utf8")
+      ) as { role?: string; exp?: number };
+      return (
+        parsed.role === "admin" &&
+        typeof parsed.exp === "number" &&
+        parsed.exp > Date.now()
+      );
+    } catch {
+      return false;
+    }
+  }
+
+  function requireAdminBearer(
+    req: express.Request,
+    res: express.Response,
+    next: express.NextFunction
+  ): void {
+    if (!verifyAdminBearerToken(req.headers.authorization)) {
+      res.status(401).json({ error: "Unauthorized" });
+      return;
+    }
+    next();
+  }
+
+  const adminAuthRateMap = new Map<string, number[]>();
+  function adminAuthRateLimiter(
+    req: express.Request,
+    res: express.Response,
+    next: express.NextFunction
+  ): void {
+    const ip = getClientIp(req);
+    const now = Date.now();
+    const windowMs = 15 * 60_000;
+    const cutoff = now - windowMs;
+    const hits = (adminAuthRateMap.get(ip) ?? []).filter((ts) => ts > cutoff);
+    if (hits.length >= 10) {
+      const retrySec = Math.max(1, Math.ceil((hits[0] + windowMs - now) / 1000));
+      res.setHeader("Retry-After", String(retrySec));
+      res.status(429).json({
+        error: `Too many passcode attempts. Try again in ${retrySec}s.`,
+      });
+      return;
+    }
+    hits.push(now);
+    adminAuthRateMap.set(ip, hits);
+    next();
+  }
+
+  function sanitizeUserAvatarInput(raw: unknown): string {
+    if (typeof raw !== "string") return "";
+    const trimmed = raw.trim();
+    if (!trimmed) return "";
+    if (/^preset:[a-z0-9-]{1,24}$/i.test(trimmed)) {
+      return trimmed.toLowerCase();
+    }
+    if (
+      /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]{16,120000}$/.test(
+        trimmed
+      )
+    ) {
+      return trimmed;
+    }
+    return "";
+  }
+
+  app.post("/api/users/join", aiRateLimiter, async (req, res) => {
+    try {
+      const { visitorId, name, avatar, language } = req.body as {
+        visitorId?: string;
+        name?: string;
+        avatar?: string;
+        language?: string;
+      };
+
+      const cleanVisitorId =
+        typeof visitorId === "string" && /^[a-zA-Z0-9_-]{8,64}$/.test(visitorId)
+          ? visitorId
+          : `v-${crypto.randomBytes(8).toString("hex")}`;
+
+      const cleanName = sanitizeServerText(name, 80) || "Guest Student";
+      const cleanAvatar = sanitizeUserAvatarInput(avatar);
+      const cleanLang = sanitizeServerText(language, 16) || "en";
+      const nowIso = new Date().toISOString();
+
+      const existing = await readJsonSafe<JoinedUserRecord[]>("users.json", []);
+      const list = Array.isArray(existing) ? existing : [];
+      const idx = list.findIndex((u) => u && u.visitorId === cleanVisitorId);
+
+      let savedRecord: JoinedUserRecord;
+      if (idx >= 0) {
+        savedRecord = {
+          ...list[idx],
+          name: cleanName,
+          avatar: cleanAvatar || list[idx].avatar,
+          language: cleanLang,
+          lastSeenAt: nowIso,
+        };
+        list[idx] = savedRecord;
+      } else {
+        savedRecord = {
+          id: `usr-${crypto.randomBytes(6).toString("hex")}`,
+          visitorId: cleanVisitorId,
+          name: cleanName,
+          avatar: cleanAvatar,
+          language: cleanLang,
+          joinedAt: nowIso,
+          lastSeenAt: nowIso,
+        };
+        list.unshift(savedRecord);
+      }
+
+      await writeJsonAtomic("users.json", list.slice(0, MAX_STORED_USERS));
+      res.json({
+        ok: true,
+        user: {
+          visitorId: savedRecord.visitorId,
+          name: savedRecord.name,
+          avatar: savedRecord.avatar,
+          language: savedRecord.language,
+          joinedAt: savedRecord.joinedAt,
+        },
+      });
+    } catch (err) {
+      console.error("User join save error:", err);
+      res.status(500).json({ error: "Could not record join info." });
+    }
+  });
+
+  app.get("/api/admin/status", async (_req, res) => {
+    const envCodes = getConfiguredAdminCodes();
+    if (envCodes.length > 0) {
+      res.json({ configured: true, needsSetup: false });
+      return;
+    }
+    const stored = await readJsonSafe<StoredAdminCred | null>(
+      "admin-cred.json",
+      null
+    );
+    const hasCred = Boolean(stored && stored.saltHex && stored.hashHex);
+    res.json({ configured: hasCred, needsSetup: !hasCred });
+  });
+
+  app.post("/api/admin/bootstrap", adminAuthRateLimiter, async (req, res) => {
+    try {
+      const envCodes = getConfiguredAdminCodes();
+      if (envCodes.length > 0) {
+        res.status(409).json({
+          error: "Master admin code is already configured in server secrets.",
+        });
+        return;
+      }
+      const existing = await readJsonSafe<StoredAdminCred | null>(
+        "admin-cred.json",
+        null
+      );
+      if (existing && existing.hashHex) {
+        res.status(409).json({
+          error: "Master admin code has already been claimed.",
+        });
+        return;
+      }
+
+      const rawCode =
+        typeof (req.body as { passcode?: unknown })?.passcode === "string"
+          ? ((req.body as { passcode: string }).passcode ?? "").trim()
+          : "";
+
+      if (rawCode.length < 6 || rawCode.length > 100) {
+        res.status(400).json({
+          error: "Master code must be between 6 and 100 characters.",
+        });
+        return;
+      }
+
+      const saltHex = crypto.randomBytes(16).toString("hex");
+      const hashHex = hashAdminPasscode(rawCode, saltHex);
+      await writeJsonAtomic("admin-cred.json", {
+        saltHex,
+        hashHex,
+        createdAt: new Date().toISOString(),
+      } satisfies StoredAdminCred);
+
+      const session = issueAdminBearerToken();
+      res.json({ ok: true, token: session.token, expiresAt: session.expiresAt });
+    } catch (err) {
+      console.error("Admin bootstrap error:", err);
+      res.status(500).json({ error: "Failed to configure admin access." });
+    }
+  });
+
+  app.post("/api/admin/verify", adminAuthRateLimiter, async (req, res) => {
+    try {
+      const rawCode =
+        typeof (req.body as { passcode?: unknown })?.passcode === "string"
+          ? ((req.body as { passcode: string }).passcode ?? "").trim()
+          : "";
+
+      if (!rawCode || rawCode.length > 120) {
+        res.status(401).json({ error: "Invalid passcode." });
+        return;
+      }
+
+      const envCodes = getConfiguredAdminCodes();
+      let verified = false;
+
+      if (envCodes.length > 0) {
+        for (const candidate of envCodes) {
+          if (safeEqualDigest(rawCode, candidate)) {
+            verified = true;
+          }
+        }
+      } else {
+        const stored = await readJsonSafe<StoredAdminCred | null>(
+          "admin-cred.json",
+          null
+        );
+        if (!stored || !stored.saltHex || !stored.hashHex) {
+          res.status(409).json({
+            error: "Admin access is not set up yet.",
+            needsSetup: true,
+          });
+          return;
+        }
+        const derivedHex = hashAdminPasscode(rawCode, stored.saltHex);
+        const derivedBuf = Buffer.from(derivedHex, "hex");
+        const storedBuf = Buffer.from(stored.hashHex, "hex");
+        if (
+          derivedBuf.length === storedBuf.length &&
+          crypto.timingSafeEqual(derivedBuf, storedBuf)
+        ) {
+          verified = true;
+        }
+      }
+
+      if (!verified) {
+        res.status(401).json({ error: "Incorrect Master Admin Code." });
+        return;
+      }
+
+      const session = issueAdminBearerToken();
+      res.json({ ok: true, token: session.token, expiresAt: session.expiresAt });
+    } catch (err) {
+      console.error("Admin verify error:", err);
+      res.status(500).json({ error: "Could not verify passcode." });
+    }
+  });
+
+  app.get("/api/admin/users", requireAdminBearer, async (_req, res) => {
+    try {
+      const list = await readJsonSafe<JoinedUserRecord[]>("users.json", []);
+      const sorted = (Array.isArray(list) ? list : [])
+        .filter((u) => u && typeof u.id === "string")
+        .sort(
+          (a, b) =>
+            new Date(b.joinedAt || 0).getTime() -
+            new Date(a.joinedAt || 0).getTime()
+        )
+        .map((u) => ({
+          id: u.id,
+          name: u.name,
+          avatar: u.avatar,
+          language: u.language,
+          joinedAt: u.joinedAt,
+          lastSeenAt: u.lastSeenAt,
+        }));
+      res.json({ users: sorted, total: sorted.length });
+    } catch (err) {
+      console.error("Admin users list error:", err);
+      res.status(500).json({ error: "Failed to load joined users." });
+    }
+  });
+
+  app.delete("/api/admin/users/:id", requireAdminBearer, async (req, res) => {
+    try {
+      const targetId = sanitizeServerText(req.params.id, 60);
+      if (!targetId) {
+        res.status(400).json({ error: "Invalid user id." });
+        return;
+      }
+      const list = await readJsonSafe<JoinedUserRecord[]>("users.json", []);
+      const filtered = (Array.isArray(list) ? list : []).filter(
+        (u) => u && u.id !== targetId
+      );
+      await writeJsonAtomic("users.json", filtered);
+      res.json({ ok: true, total: filtered.length });
+    } catch (err) {
+      console.error("Admin user delete error:", err);
+      res.status(500).json({ error: "Failed to remove user." });
     }
   });
 
